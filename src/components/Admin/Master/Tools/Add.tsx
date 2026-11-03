@@ -27,7 +27,13 @@ const validationSchema = Yup.object().shape({
     model: Yup.string().required('Please fill the field'),
     SrNo: Yup.string().required('Please fill the field'),
     calibrationCertificateNo: Yup.string().required('Please fill the field'),
-    calibrationValidTill: Yup.string().required('Please fill the field'),
+    calibrationValidTill: Yup.string().when('nomenclature', ([nomenclature]: string[], schema) => {
+        const phantomTools = ['CT Imaging Phantom', 'Mammo Imaging Phantom', 'X-Ray Imaging phantom', 'Head and Body phantom'];
+        if (!phantomTools.includes(nomenclature)) {
+            return schema.required('Please fill the field');
+        }
+        return schema.optional();
+    }),
 });
 
 const toolOptions = [

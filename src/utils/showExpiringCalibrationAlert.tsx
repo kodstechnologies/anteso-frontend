@@ -76,7 +76,7 @@ export const showExpiringCalibrationAlert = (
                                             <td className="px-4 py-2 text-sm text-gray-900">{tool.nomenclature}</td>
                                             <td className="px-4 py-2 text-sm text-gray-600">{tool.SrNo}</td>
                                             <td className="px-4 py-2 text-sm font-medium text-red-500">
-                                                {new Date(tool.calibrationValidTill).toLocaleDateString('en-GB')}
+                                                {tool.calibrationValidTill ? new Date(tool.calibrationValidTill).toLocaleDateString('en-GB') : '-'}
                                             </td>
                                         </tr>
                                     ))}

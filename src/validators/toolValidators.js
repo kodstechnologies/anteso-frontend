@@ -9,6 +9,6 @@ export const createToolSchema = Joi.object({
   model: Joi.string().required(),
   calibrationCertificateNo: Joi.string().required(),
   // calibrationDate: Joi.date().required(),
-  calibrationValidTill: Joi.date().required(),
+  calibrationValidTill: Joi.date().optional(),
   certificate:Joi.string().allow('')
 });

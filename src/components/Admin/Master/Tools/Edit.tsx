@@ -98,7 +98,13 @@ const EditTool = () => {
         model: Yup.string().required('Please fill the Field'),
         srNo: Yup.string().required('Please fill the Field'),
         calibrationCertificateNo: Yup.string().required('Please fill the Field'),
-        calibrationValidTill: Yup.string().required('Please fill the Field'),
+        calibrationValidTill: Yup.string().when('nomenclature', (nomenclature: string[], schema) => {
+            const phantomTools = ['CT Imaging Phantom', 'Mammo Imaging Phantom', 'X-Ray Imaging phantom', 'Head and Body phantom'];
+            if (!phantomTools.includes(nomenclature[0])) {
+                return schema.required('Please fill the Field');
+            }
+            return schema.optional();
+        }),
         toolID: Yup.string().required('Please fill the Field'),
         engineerName: Yup.string().required('Please fill the Field'),
         issueDate: Yup.string().required('Please fill the Field'),
