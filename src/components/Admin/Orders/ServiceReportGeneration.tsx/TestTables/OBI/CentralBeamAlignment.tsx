@@ -9,6 +9,12 @@ import {
     getCentralBeamAlignmentByServiceIdForOBI,
     updateCentralBeamAlignmentForOBI,
 } from '../../../../../../api';
+import {
+    CENTRAL_BEAM_ALLOWED_OPERATORS,
+    CentralBeamOperator,
+    evaluateCentralBeamTilt,
+    normalizeCentralBeamOperator,
+} from '../centralBeamTiltDisplay';
 
 interface TechniqueRow {
     id: string;
@@ -65,31 +71,16 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
     const [observedTilt, setObservedTilt] = useState<string>('1.5');
 
     // Tolerance (Acceptance Criteria)
-    const [toleranceOperator, setToleranceOperator] = useState<'<' | '>' | '='>('=');
+    const [toleranceOperator, setToleranceOperator] = useState<CentralBeamOperator>('<');
     const [toleranceValue, setToleranceValue] = useState<string>('1.5');
 
-    const operators = ['=', '<', '>'] as const;
+    const operators = CENTRAL_BEAM_ALLOWED_OPERATORS;
 
     // Auto-calculate Pass/Fail based on TOLERANCE
-    const evaluation = useMemo(() => {
-        const observed = parseFloat(observedTilt) || 0;
-        const tolerance = parseFloat(toleranceValue) || 0;
-
-        if (isNaN(observed) || isNaN(tolerance) || !observedTilt || !toleranceValue) {
-            return { remark: '' as const, pass: false };
-        }
-
-        const pass = toleranceOperator === '<'
-            ? observed < tolerance
-            : toleranceOperator === '>'
-                ? observed > tolerance
-                : Math.abs(observed - tolerance) < 0.0001;
-
-        return {
-            remark: pass ? 'Pass' : 'Fail' as 'Pass' | 'Fail',
-            pass,
-        };
-    }, [observedTilt, toleranceValue, toleranceOperator]);
+    const evaluation = useMemo(
+        () => evaluateCentralBeamTilt(observedTilt, toleranceValue, toleranceOperator),
+        [observedTilt, toleranceValue, toleranceOperator]
+    );
 
     const finalResult = evaluation.remark === 'Pass' ? 'PASS' :
         evaluation.remark === 'Fail' ? 'FAIL' : 'PENDING';
@@ -110,8 +101,7 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
                 setObservedTilt(initialData.observedTilt.value);
             }
             if (initialData.tolerance) {
-                const op = initialData.tolerance.operator || '=';
-                setToleranceOperator(op === '>' ? '>' : op === '<' || op === '<=' ? '<' : '=');
+                setToleranceOperator(normalizeCentralBeamOperator(initialData.tolerance.operator));
                 setToleranceValue(initialData.tolerance.value || '1.5');
             }
             setIsEditing(true);
@@ -146,12 +136,11 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
                         });
                     }
                     if (data.observedTilt) {
-                        setObservedTilt(String(data.observedTilt.value ?? ''));
+                        setObservedTilt(String(data.observedTilt.value ?? '1.5'));
                     }
                     if (data.tolerance) {
-                        const op = data.tolerance.operator;
-                        setToleranceOperator(op === '>' ? '>' : op === '<' || op === '<=' ? '<' : '=');
-                        setToleranceValue(String(data.tolerance.value ?? '2'));
+                        setToleranceOperator(normalizeCentralBeamOperator(data.tolerance.operator));
+                        setToleranceValue(String(data.tolerance.value ?? '1.5'));
                     }
                     setIsSaved(true);
                     setIsEditing(false);

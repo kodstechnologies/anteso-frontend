@@ -8,6 +8,12 @@ import {
   getCentralBeamAlignmentByServiceIdForRadiographyMobile,
   updateCentralBeamAlignmentForRadiographyMobile,
 } from '../../../../../../api';
+import {
+  CENTRAL_BEAM_ALLOWED_OPERATORS,
+  CentralBeamOperator,
+  evaluateCentralBeamTilt,
+  normalizeCentralBeamOperator,
+} from '../centralBeamTiltDisplay';
 
 interface TechniqueRow {
   id: string;
@@ -50,31 +56,15 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
 
   const [observedTilt, setObservedTilt] = useState<string>('1.5');
 
-  const [toleranceOperator, setToleranceOperator] = useState<'<' | '>' | '='>('=');
+  const [toleranceOperator, setToleranceOperator] = useState<CentralBeamOperator>('<');
   const [toleranceValue, setToleranceValue] = useState<string>('1.5');
 
-  const operators = ['=', '<', '>'] as const;
+  const operators = CENTRAL_BEAM_ALLOWED_OPERATORS;
 
-  const evaluation = useMemo(() => {
-    const observed = parseFloat(observedTilt) || 0;
-    const tolerance = parseFloat(toleranceValue) || 0;
-
-    if (isNaN(observed) || isNaN(tolerance) || !observedTilt || !toleranceValue) {
-      return { remark: '' as const, pass: false };
-    }
-
-    // Operator-based comparison; '=' passes when observed matches tolerance.
-    const pass = toleranceOperator === '<'
-      ? observed < tolerance
-      : toleranceOperator === '>'
-        ? observed > tolerance
-        : Math.abs(observed - tolerance) < 0.0001;
-
-    return {
-      remark: pass ? 'Pass' : 'Fail' as 'Pass' | 'Fail',
-      pass,
-    };
-  }, [observedTilt, toleranceValue, toleranceOperator]);
+  const evaluation = useMemo(
+    () => evaluateCentralBeamTilt(observedTilt, toleranceValue, toleranceOperator),
+    [observedTilt, toleranceValue, toleranceOperator]
+  );
 
   const finalResult = evaluation.remark === 'Pass' ? 'PASS' :
     evaluation.remark === 'Fail' ? 'FAIL' : 'PENDING';
@@ -104,11 +94,10 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
             });
           }
           if (data.observedTilt) {
-            setObservedTilt(String(data.observedTilt.value ?? ''));
+            setObservedTilt(String(data.observedTilt.value ?? '1.5'));
           }
           if (data.tolerance) {
-            const op = data.tolerance.operator;
-            setToleranceOperator(op === '>' ? '>' : op === '<' ? '<' : '=');
+            setToleranceOperator(normalizeCentralBeamOperator(data.tolerance.operator));
             setToleranceValue(String(data.tolerance.value ?? '1.5'));
           }
           setIsSaved(true);
@@ -140,11 +129,10 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
       });
     }
     if (initialData.observedTilt) {
-      setObservedTilt(String(initialData.observedTilt.value ?? ''));
+      setObservedTilt(String(initialData.observedTilt.value ?? '1.5'));
     }
     if (initialData.tolerance) {
-      const op = initialData.tolerance.operator;
-      setToleranceOperator(op === '>' ? '>' : op === '<' ? '<' : '=');
+      setToleranceOperator(normalizeCentralBeamOperator(initialData.tolerance.operator));
       setToleranceValue(String(initialData.tolerance.value ?? '1.5'));
     }
     setIsSaved(false);
@@ -281,7 +269,7 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
                 onChange={(e) => setObservedTilt(e.target.value)}
                 disabled={isViewOnly}
                 className="w-48 px-8 py-6 text-center text-4xl font-extrabold text-purple-900 border-4 border-purple-500 rounded-2xl focus:ring-8 focus:ring-purple-300 transition-all"
-                placeholder="1.8"
+                placeholder="1.5"
               />
             </div>
 
@@ -325,7 +313,7 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
             onChange={(e) => setToleranceValue(e.target.value)}
             disabled={isViewOnly}
             className="w-48 px-10 py-6 text-center text-4xl font-extrabold text-indigo-900 border-4 border-indigo-600 rounded-2xl focus:ring-8 focus:ring-indigo-300"
-            placeholder="2"
+            placeholder="1.5"
           />
           <span className="text-7xl font-extrabold text-indigo-800">°</span>
         </div>

@@ -123,7 +123,7 @@ const MainTestTableForDentalConeBeamCT: React.FC<MainTestTableProps> = ({ testDa
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows);
+      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows, true);
     }
   }
   // 6. Total Filtration Result (aligned with Radiography Fixed summary logic)

@@ -377,7 +377,7 @@ const InvoiceDealer = () => {
                                 <table className="w-full table-fixed border border-black border-collapse text-[7px]">
                                     <thead className="bg-gray-100">
                                         <tr>
-                                            <th className="border border-black px-[2px] py-[2px] w-[5%] text-[7px] font-semibold leading-[1.15]">Sl No</th>
+                                            <th className="border border-black px-[2px] py-[2px] w-[5%] text-[7px] font-semibold leading-[1.15] whitespace-nowrap">Sl No</th>
                                             <th className="border border-black px-[2px] py-[2px] w-[10%] text-[7px] font-semibold leading-[1.15]">Party Code</th>
                                             <th className="border border-black px-[2px] py-[2px] w-[16%] text-[7px] font-semibold leading-[1.15]">Name of the Hospital</th>
                                             <th className="border border-black px-[2px] py-[2px] w-[10%] text-[7px] font-semibold leading-[1.15]">Location</th>
@@ -414,7 +414,7 @@ const InvoiceDealer = () => {
 
                                             return (
                                                 <tr key={dh.orderId || dhIndex}>
-                                                    <td className={`${cellClass} text-center`}>{dhIndex + 1}</td>
+                                                    <td className={`${cellClass} text-center whitespace-nowrap`}>{dhIndex + 1}</td>
                                                     <td className={cellClass}>{dh.partyCode || "-"}</td>
                                                     <td className={cellClass}>{dh.hospitalName || "-"}</td>
                                                     <td className={cellClass}>{location}</td>

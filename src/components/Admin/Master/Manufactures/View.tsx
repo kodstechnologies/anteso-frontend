@@ -63,6 +63,19 @@ const ManufacturerView: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
+    // Helper function to format date from YYYY-MM-DD to DD/MM/YYYY
+    const formatDateToDDMMYYYY = (dateString: string): string => {
+        if (!dateString || dateString === '-') return '-';
+        // Handle if it's already in ISO format with time
+        const datePart = dateString.split('T')[0];
+        const parts = datePart.split('-');
+        if (parts.length === 3) {
+            const [year, month, day] = parts;
+            return `${day}/${month}/${year}`;
+        }
+        return dateString;
+    };
+
     useEffect(() => {
         const fetchManufacturer = async () => {
             if (!id) return;
@@ -78,7 +91,7 @@ const ManufacturerView: React.FC = () => {
                     state: data.state ?? '-',
                     pinCode: data.pincode ?? '-',
                     branch: data.branch ?? '-',
-                    mouValidity: data.mouValidity?.split('T')[0] ?? '-',
+                    mouValidity: formatDateToDDMMYYYY(data.mouValidity ?? '-'),
                     qaTests:
                         data.qaTests?.map((t: any) => ({
                             label: t.testName ?? '-',

@@ -47,7 +47,7 @@ const getApplicableMachines = (toolName: string) => {
         case 'CT Imaging Phantom': return ["Computed Tomography"];
         case 'Mammo Imaging Phantom': return ["Mammography"];
         case 'X-Ray Imaging phantom': return ["Interventional Radiology", "C-Arm", "KV Imaging (OBI)", "Radiography (Fixed)", "Radiography (Portable)", "Radiography and Fluoroscopy", "O-Arm", "Radiography (Mobile) with HT", "Dental Cone Beam CT"];
-        case 'pencil ION chamber': return ["Dental Cone Beam CT"];
+        case 'pencil ION chamber': return ["Computed Tomography", "Dental Cone Beam CT"];
         case 'Head and Body phantom': return ["Computed Tomography", "Dental Cone Beam CT"];
         default: return [];
     }
@@ -80,7 +80,7 @@ const quickSelectOptions = [
     { id: 'ctPhantom', label: 'CT Imaging Phantom', machines: ["Computed Tomography"] },
     { id: 'mammoPhantom', label: 'Mammo Imaging Phantom', machines: ["Mammography"] },
     { id: 'xrayPhantom', label: 'X-Ray Imaging phantom', machines: ["Interventional Radiology", "C-Arm", "KV Imaging (OBI)", "Radiography (Fixed)", "Radiography (Portable)", "Radiography and Fluoroscopy", "O-Arm", "Radiography (Mobile) with HT", "Dental Cone Beam CT"] },
-    { id: 'pencilIon', label: 'pencil ION chamber', machines: ["Dental Cone Beam CT"] },
+    { id: 'pencilIon', label: 'pencil ION chamber', machines: ["Computed Tomography", "Dental Cone Beam CT"] },
     { id: 'headBodyPhantom', label: 'Head and Body phantom', machines: ["Computed Tomography", "Dental Cone Beam CT"] },
 ];
 

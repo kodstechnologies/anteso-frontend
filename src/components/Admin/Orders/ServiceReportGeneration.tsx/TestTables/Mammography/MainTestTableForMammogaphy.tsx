@@ -125,7 +125,7 @@ export const generateMammographySummaryRows = (testData: any, hasTimer = false) 
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential (kVp)", testRows);
+      addRowsForTest("Accuracy of Operating Potential (kVp)", testRows, true);
     }
   }
 
@@ -134,17 +134,18 @@ export const generateMammographySummaryRows = (testData: any, hasTimer = false) 
     const validRows = testData.linearityOfMasLLoading.measurements.filter((row: any) => row.mAsRange || row.col);
     if (validRows.length > 0) {
       const tolerance = testData.linearityOfMasLLoading.tolerance || "0.1";
+      const toleranceOperator = testData.linearityOfMasLLoading.toleranceOperator || "<=";
       const testRows = validRows.map((row: any) => {
         const col = row.col ? parseFloat(row.col).toFixed(3) : "-";
         const isPass = row.remarks === "Pass" || row.remarks === "PASS" || (row.col ? parseFloat(row.col) <= parseFloat(tolerance) : false);
         return {
           specified: row.mAsRange || "-",
           measured: col,
-          tolerance: `<= ${tolerance}`,
+          tolerance: `${toleranceOperator} ${tolerance}`,
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Linearity of mAs Loading (Coefficient of Linearity)", testRows);
+      addRowsForTest("Linearity of mAs Loading (Coefficient of Linearity)", testRows, true);
     }
   }
 
@@ -163,7 +164,7 @@ export const generateMammographySummaryRows = (testData: any, hasTimer = false) 
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Linearity of mA Loading (Coefficient of Linearity)", testRows);
+      addRowsForTest("Linearity of mA Loading (Coefficient of Linearity)", testRows, true);
     }
   }
 
@@ -198,10 +199,10 @@ export const generateMammographySummaryRows = (testData: any, hasTimer = false) 
           ? String(ro.tolerance.value)
           : ro.tolerance != null && ro.tolerance !== ""
             ? String(ro.tolerance)
-            : "0.05";
+            : "5";
       const tDec = parseFloat(rawTol);
-      const toleranceValue =
-        !isNaN(tDec) && tDec > 1 ? String(tDec) : !isNaN(tDec) && tDec <= 1 ? String(tDec * 100) : "5.0";
+      // Use tolerance as-is (assuming it's already in percentage format like "5" for 5%)
+      const toleranceValue = !isNaN(tDec) ? String(tDec) : "5";
       const testRows = validRows.map((row: any) => {
         let cvValue = "-";
         let isPass = false;

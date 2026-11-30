@@ -90,14 +90,10 @@ const MainTestTableForRadiographyMobile: React.FC<MainTestTableProps> = ({ testD
       const observed = parseFloat(tiltValue);
       const tol = parseFloat(toleranceValue);
       if (!isNaN(observed) && !isNaN(tol)) {
-        if (toleranceOperator === "<") {
-          isPass = observed < tol;
-        } else if (toleranceOperator === ">") {
-          isPass = observed > tol;
-        } else if (toleranceOperator === "<=") {
+        if (toleranceOperator === "<" || toleranceOperator === "<=") {
           isPass = observed <= tol;
-        } else if (toleranceOperator === ">=") {
-          isPass = observed >= tol;
+        } else if (toleranceOperator === ">" || toleranceOperator === ">=") {
+          isPass = observed > tol;
         } else if (toleranceOperator === "=") {
           isPass = Math.abs(observed - tol) < 0.01;
         }

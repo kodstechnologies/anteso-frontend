@@ -108,10 +108,11 @@ const LeadOwnerSelectField: React.FC<{
   options: LeadOwnerOption[];
   setOrderId: (id: string) => void;
   setOrderIds: (ids: string[]) => void;
-}> = ({ options, setOrderId, setOrderIds }) => {
+  onLeadOwnerChange?: (owner: LeadOwnerOption | undefined) => void;
+}> = ({ options, setOrderId, setOrderIds, onLeadOwnerChange }) => {
   const { values, setFieldValue } = useFormikContext<FormValues>();
-  const apiRef = useRef({ setFieldValue, setOrderId, setOrderIds, options });
-  apiRef.current = { setFieldValue, setOrderId, setOrderIds, options };
+  const apiRef = useRef({ setFieldValue, setOrderId, setOrderIds, options, onLeadOwnerChange });
+  apiRef.current = { setFieldValue, setOrderId, setOrderIds, options, onLeadOwnerChange };
 
   const handleChange = useCallback((selectedId: string) => {
     const api = apiRef.current;
@@ -160,6 +161,8 @@ const LeadOwnerSelectField: React.FC<{
       api.setFieldValue('address', '', false);
       api.setFieldValue('state', '', false);
     }
+
+    api.onLeadOwnerChange?.(owner);
   }, []);
 
   return (
@@ -276,13 +279,7 @@ const InvoiceSchema = Yup.object().shape({
     then: (schema) => schema.required('Lead owner is required'),
     otherwise: (schema) => schema.notRequired(),
   }),
-  branchNames: Yup.array()
-    .of(Yup.string())
-    .when('type', {
-      is: 'Dealer/Manufacturer',
-      then: (schema) => schema.min(1, 'Select at least one branch'),
-      otherwise: (schema) => schema.notRequired(),
-    }),
+  branchNames: Yup.array().of(Yup.string()),
   buyerName: Yup.string().required('Buyer Name is required'),
   address: Yup.string().required('Address is required'),
   state: Yup.string().required('State is required'),
@@ -909,18 +906,15 @@ const Add = () => {
             setFieldValue('taxes.igst.amount', rate);
           };
 
-          const loadHospitalsForBranches = async (
-            leadOwner: LeadOwnerOption | undefined,
-            branchNames: string[]
-          ) => {
-            if (!leadOwner || !branchNames.length) {
+          const loadHospitalsForOwner = async (leadOwner: LeadOwnerOption | undefined) => {
+            if (!leadOwner) {
               setFieldValue('dealerHospitals', [emptyDealerHospital()]);
               setOrderIds([]);
               setOrderId('');
               return;
             }
             try {
-              const res = await getHospitalsByLeadOwnerBranches(leadOwner.leadOwnerId, branchNames);
+              const res = await getHospitalsByLeadOwnerBranches(leadOwner.leadOwnerId);
               const hospitals = Array.isArray(res?.data) ? res.data : [];
               const mapped = hospitals.map((details: any) => {
                 const hospital = mapOrderDetailsToDealerHospital(details, leadOwner.leadType, manufacturers);
@@ -1085,6 +1079,7 @@ const Add = () => {
                     options={leadOwnerOptions}
                     setOrderId={setOrderId}
                     setOrderIds={setOrderIds}
+                    onLeadOwnerChange={loadHospitalsForOwner}
                   />
                 )}
                 <ErrorMessage name="leadOwnerId" component="div" className="text-red-500 text-sm mt-1" />
@@ -1099,38 +1094,6 @@ const Add = () => {
                 </div>
               ))}
             </div>
-
-            {isDealerManufacturerType && selectedLeadOwner && (
-              <div className="panel">
-                <label className="block mb-2 font-medium">Branch Name</label>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                  {(selectedLeadOwner.branches || []).map((branch) => {
-                    const checked = values.branchNames.includes(branch.branchName);
-                    return (
-                      <label key={branch.branchName} className="flex items-center gap-2 font-normal">
-                        <input
-                          type="checkbox"
-                          className="form-checkbox"
-                          checked={checked}
-                          onChange={async (e) => {
-                            const nextBranches = e.target.checked
-                              ? [...values.branchNames, branch.branchName]
-                              : values.branchNames.filter((name) => name !== branch.branchName);
-                            setFieldValue('branchNames', nextBranches);
-                            await loadHospitalsForBranches(selectedLeadOwner, nextBranches);
-                          }}
-                        />
-                        <span>
-                          {branch.branchName}
-                          {(branch.srfNumbers || []).length > 0 ? ` (${(branch.srfNumbers || []).join(', ')})` : ''}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-                <ErrorMessage name="branchNames" component="div" className="text-red-500 text-sm mt-1" />
-              </div>
-            )}
 
             {/* Services Section (for Customer invoices only) */}
             {values.type === 'Customer' && (

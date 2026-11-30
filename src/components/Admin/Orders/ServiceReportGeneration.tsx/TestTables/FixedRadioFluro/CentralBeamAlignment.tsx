@@ -9,6 +9,12 @@ import {
   getCentralBeamAlignmentByServiceIdForFixedRadioFluro,
   updateCentralBeamAlignmentForFixedRadioFluro,
 } from '../../../../../../api';
+import {
+  CENTRAL_BEAM_ALLOWED_OPERATORS,
+  CentralBeamOperator,
+  evaluateCentralBeamTilt,
+  normalizeCentralBeamOperator,
+} from '../centralBeamTiltDisplay';
 
 interface TechniqueRow {
   id: string;
@@ -49,49 +55,17 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
   // Observed Tilt — only the measured value
   const [observedTilt, setObservedTilt] = useState<string>('1.5');
 
-  // Tolerance (Acceptance Criteria) — only <, >, =
-  const [toleranceOperator, setToleranceOperator] = useState<'<' | '>' | '='>('<');
-  const [toleranceValue, setToleranceValue] = useState<string>('2');
+  // Tolerance (Acceptance Criteria) — only <, >
+  const [toleranceOperator, setToleranceOperator] = useState<CentralBeamOperator>('<');
+  const [toleranceValue, setToleranceValue] = useState<string>('1.5');
 
-  const operators = ['<', '>', '='] as const;
-
-  const normalizeOperator = (raw: unknown): '<' | '>' | '=' => {
-    const s = String(raw ?? '').trim().replace(/\s+/g, '');
-    if (s === '<' || s === '>' || s === '=') return s;
-    // Map legacy ≤ / ≥ operators to the closest allowed symbol
-    if (s === '≤' || s === '<=' || s.toLowerCase() === 'lte' || s.toLowerCase() === 'le') return '<';
-    if (s === '≥' || s === '>=' || s.toLowerCase() === 'gte' || s.toLowerCase() === 'ge') return '>';
-    return '<';
-  };
+  const operators = CENTRAL_BEAM_ALLOWED_OPERATORS;
 
   // Auto-calculate Pass/Fail based on TOLERANCE
-  const evaluation = useMemo(() => {
-    const observed = parseFloat(observedTilt) || 0;
-    const tolerance = parseFloat(toleranceValue) || 0;
-
-    if (isNaN(observed) || isNaN(tolerance) || !observedTilt || !toleranceValue) {
-      return { remark: '' as const, pass: false };
-    }
-
-    let pass = false;
-    switch (toleranceOperator) {
-      case '<':
-        pass = observed < tolerance;
-        break;
-      case '>':
-        pass = observed > tolerance;
-        break;
-      case '=':
-      default:
-        pass = Math.abs(observed - tolerance) < 0.0001;
-        break;
-    }
-
-    return {
-      remark: pass ? 'Pass' : 'Fail' as 'Pass' | 'Fail',
-      pass,
-    };
-  }, [observedTilt, toleranceValue, toleranceOperator]);
+  const evaluation = useMemo(
+    () => evaluateCentralBeamTilt(observedTilt, toleranceValue, toleranceOperator),
+    [observedTilt, toleranceValue, toleranceOperator]
+  );
 
   const finalResult = evaluation.remark === 'Pass' ? 'PASS' :
     evaluation.remark === 'Fail' ? 'FAIL' : 'PENDING';
@@ -121,11 +95,11 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
             });
           }
           if (data.observedTilt) {
-            setObservedTilt(String(data.observedTilt.value ?? ''));
+            setObservedTilt(String(data.observedTilt.value ?? '1.5'));
           }
           if (data.tolerance) {
-            setToleranceOperator(normalizeOperator(data.tolerance.operator));
-            setToleranceValue(String(data.tolerance.value ?? '2'));
+            setToleranceOperator(normalizeCentralBeamOperator(data.tolerance.operator));
+            setToleranceValue(String(data.tolerance.value ?? '1.5'));
           }
           setIsSaved(true);
           setIsEditing(false);
@@ -162,9 +136,9 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
         setToleranceValue(String(initialData.toleranceValue));
       }
       if (initialData.toleranceOperator) {
-        setToleranceOperator(normalizeOperator(initialData.toleranceOperator));
+        setToleranceOperator(normalizeCentralBeamOperator(initialData.toleranceOperator));
       } else if (initialData.tolerance?.operator) {
-        setToleranceOperator(normalizeOperator(initialData.tolerance.operator));
+        setToleranceOperator(normalizeCentralBeamOperator(initialData.tolerance.operator));
       }
       if (initialData.tolerance?.value) {
         setToleranceValue(String(initialData.tolerance.value));
@@ -312,7 +286,7 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
                 onChange={(e) => setObservedTilt(e.target.value)}
                 disabled={isViewOnly}
                 className="w-48 px-8 py-6 text-center text-4xl font-extrabold text-purple-900 border-4 border-purple-500 rounded-2xl focus:ring-8 focus:ring-purple-300 transition-all"
-                placeholder="1.8"
+                placeholder="1.5"
               />
             </div>
 
@@ -357,7 +331,7 @@ const CentralBeamAlignment: React.FC<Props> = ({ serviceId, testId: propTestId, 
             onChange={(e) => setToleranceValue(e.target.value)}
             disabled={isViewOnly}
             className="w-48 px-10 py-6 text-center text-4xl font-extrabold text-indigo-900 border-4 border-indigo-600 rounded-2xl focus:ring-8 focus:ring-indigo-300"
-            placeholder="2"
+            placeholder="1.5"
           />
           <span className="text-7xl font-extrabold text-indigo-800">°</span>
         </div>

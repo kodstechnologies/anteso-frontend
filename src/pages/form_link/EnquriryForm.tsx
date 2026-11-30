@@ -6,7 +6,7 @@ import { Link, useNavigate } from "react-router-dom"
 import Select from "react-select"
 import { showMessage } from "../../components/common/ShowMessage"
 import { addEnquiry, allEmployees, getAllStates } from "../../api/index" // Update this path
-import logo from '../../assets/logo/logo.png'
+import logo from '../../assets/logo/anteso-logo2.png'
 import ShowSuccess from '../../components/common/ShowSuccess'
 import AnimatedTrashIcon from "../../components/common/AnimatedTrashIcon"
 // import SuccessAlert from "../../components/common/ShowSuccess"
@@ -298,7 +298,10 @@ const AddEnquiry: React.FC = () => {
 
     return (
         <div className="fixed w-[100vw] h-[100vh] left-0 top-0 z-50 sm:px-20 sm:py-4 overflow-y-scroll bg-white">
-            <img src={logo} alt="" className="h-14 mt-4 mb-8" />
+            <div className="flex items-center gap-3 mt-4 mb-8">
+                <img src={logo} alt="Anteso Logo" className="h-20" />
+                {/* <span className="text-3xl font-bold text-gray-800">anteso</span> */}
+            </div>
             {/* <ol className="flex text-gray-500 font-semibold dark:text-white-dark mb-4">
                 <li>
                     <Link to="/" className="hover:text-gray-500/70 dark:hover:text-white-dark/70">

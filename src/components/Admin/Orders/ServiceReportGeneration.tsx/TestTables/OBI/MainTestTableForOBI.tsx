@@ -114,10 +114,8 @@ export const generateOBISummaryRows = (testData: any, hasTimer: boolean = false)
       const observed = parseFloat(tiltValue);
       const tol = parseFloat(toleranceValue);
       if (!isNaN(observed) && !isNaN(tol)) {
-        if (toleranceOperator === "<") isPass = observed < tol;
-        else if (toleranceOperator === ">") isPass = observed > tol;
-        else if (toleranceOperator === "<=") isPass = observed <= tol;
-        else if (toleranceOperator === ">=") isPass = observed >= tol;
+        if (toleranceOperator === "<" || toleranceOperator === "<=") isPass = observed <= tol;
+        else if (toleranceOperator === ">" || toleranceOperator === ">=") isPass = observed > tol;
         else if (toleranceOperator === "=") isPass = Math.abs(observed - tol) < 0.01;
       }
     }
@@ -246,7 +244,7 @@ export const generateOBISummaryRows = (testData: any, hasTimer: boolean = false)
             remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
           };
         });
-        addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows);
+        addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows, true);
       }
     }
   }

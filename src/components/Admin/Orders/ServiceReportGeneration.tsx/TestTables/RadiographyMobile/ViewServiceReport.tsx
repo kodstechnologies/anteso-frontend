@@ -1,7 +1,7 @@
 // src/components/reports/ViewServiceReportRadiographyMobile.tsx
 import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { getReportHeaderForRadiographyMobile, getAccuracyOfOperatingPotentialByServiceIdForRadiographyMobile, getConsistencyOfRadiationOutputByServiceIdForRadiographyMobile, getDetails, getTools , saveReportPdfForRadiographyMobile } from "../../../../../../api";
+import { getReportHeaderForRadiographyMobile, getAccuracyOfOperatingPotentialByServiceIdForRadiographyMobile, getConsistencyOfRadiationOutputByServiceIdForRadiographyMobile, getDetails, getTools, getAssignedToolsForEngineerByMachine, saveReportPdfForRadiographyMobile } from "../../../../../../api";
 import { generatePDF } from "../../../../../../utils/generatePDF";
 import {
   EmbeddedViewReportPdfProps,
@@ -112,6 +112,12 @@ const ViewServiceReportRadiographyMobile: React.FC<ViewServiceReportRadiographyM
   const reportContentId = getEmbeddedReportContentId(embedded);
   const pickRpId = (obj: any): string =>
     obj?.rpId || obj?.rpid || obj?.rpID || obj?.RPId || obj?.engineerAssigned?.rpId || "N/A";
+  const toolMatchesMachine = (tool: any, machineType: string): boolean => {
+    const machines = tool?.applicableMachines;
+    if (!Array.isArray(machines) || machines.length === 0) return false;
+    const mt = String(machineType || "").trim().toLowerCase();
+    return machines.some((m: any) => String(m).trim().toLowerCase() === mt);
+  };
 
   const pickUlr = (src: any): string => {
     if (!src || typeof src !== "object") return "";
@@ -230,14 +236,39 @@ const ViewServiceReportRadiographyMobile: React.FC<ViewServiceReportRadiographyM
             return "";
           }
         })();
+        const machineType = String(detailsData?.machineType || "Radiography (Mobile)").trim();
+        const engineerId =
+          detailsData?.engineerAssigned?._id ||
+          detailsData?.engineerAssigned?.id ||
+          (typeof detailsData?.engineerAssigned === "string" ? detailsData.engineerAssigned : "");
+        const machineToolsRes = engineerId
+          ? await getAssignedToolsForEngineerByMachine(String(engineerId), machineType).catch(() => null)
+          : null;
 
         if (response?.exists && response?.data) {
           const data = response.data;
           const headerTools = normalizeTools(
             data.toolsUsed || data.tools || data.standards || data.toolsAssigned
           );
-          const assignedTools = normalizeTools(toolsRes?.data?.toolsAssigned || []);
-          const mergedTools = mergeTools(headerTools, assignedTools);
+          // getTools(serviceId) returns every tool assigned to the engineer — keep only
+          // those whose applicableMachines includes this report's machine type.
+          const assignedTools = normalizeTools(
+            (toolsRes?.data?.toolsAssigned || toolsRes?.data?.data?.toolsAssigned || [])
+              .filter((t: any) => toolMatchesMachine(t, machineType))
+          );
+          const machineTools = normalizeTools(
+            (machineToolsRes?.data?.toolsAssigned || machineToolsRes?.toolsAssigned || [])
+              .filter((t: any) => toolMatchesMachine(t, machineType))
+          );
+          const liveTools = mergeTools(machineTools, assignedTools);
+          const toolKeyOf = (t: Tool) =>
+            [t.nomenclature, t.make, t.model, t.SrNo, t.calibrationCertificateNo]
+              .map((s) => String(s || "").toLowerCase().trim())
+              .join("|");
+          const allowedKeys = new Set(liveTools.map(toolKeyOf));
+          const filteredHeaderTools =
+            allowedKeys.size > 0 ? headerTools.filter((t) => allowedKeys.has(toolKeyOf(t))) : headerTools;
+          const mergedTools = mergeTools(filteredHeaderTools, liveTools);
 
           setNotFound(false);
 

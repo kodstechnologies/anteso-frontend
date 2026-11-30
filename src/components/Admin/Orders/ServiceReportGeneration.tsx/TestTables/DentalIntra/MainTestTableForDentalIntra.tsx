@@ -163,7 +163,7 @@ const MainTestTableForDentalIntra: React.FC<MainTestTableProps> = ({ testData })
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential (kVp)", kvpRows);
+      addRowsForTest("Accuracy of Operating Potential (kVp)", kvpRows, true);
 
     }
   }

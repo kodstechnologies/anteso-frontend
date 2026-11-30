@@ -35,9 +35,26 @@ const emptyFilterOptions: ManufacturerFilterOptions = {
 };
 
 const formatMouDateLabel = (value: string) => {
+    if (!value) return value;
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
-    return date.toLocaleDateString('en-GB');
+    // Format to DD/MM/YYYY
+    const day = String(date.getDate()).padStart(2, '0');
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const year = date.getFullYear();
+    return `${day}/${month}/${year}`;
+};
+
+const formatDateToDDMMYYYY = (dateString: string): string => {
+    if (!dateString || dateString === '-') return '-';
+    // Handle if it's already in ISO format with time
+    const datePart = dateString.split('T')[0];
+    const parts = datePart.split('-');
+    if (parts.length === 3) {
+        const [year, month, day] = parts;
+        return `${day}/${month}/${year}`;
+    }
+    return dateString;
 };
 
 const FilterSelect = ({
@@ -152,7 +169,7 @@ const Manufacturers = () => {
         const q = search.toLowerCase().trim();
         if (!q) return records;
         return records.filter((item) => {
-            const mouDate = item.mouValidity ? new Date(item.mouValidity).toLocaleDateString() : '';
+            const mouDate = formatMouDateLabel(item.mouValidity);
             return (
                 Object.values(item).some((val) => {
                     if (val === null || val === undefined) return false;
@@ -404,8 +421,7 @@ const Manufacturers = () => {
                                     accessor: 'mouValidity',
                                     title: 'MOU Validity',
                                     sortable: true,
-                                    render: ({ mouValidity: date }) =>
-                                        date ? new Date(date).toLocaleDateString() : '',
+                                    render: ({ mouValidity: date }) => formatMouDateLabel(date),
                                 },
                                 {
                                     accessor: 'createdBy',

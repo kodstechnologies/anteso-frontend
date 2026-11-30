@@ -145,10 +145,8 @@ const MainTestTableForInventionalRadiology: React.FC<MainTestTableProps> = ({ te
       const observed = parseFloat(tiltValue);
       const tol = parseFloat(toleranceValue);
       if (!isNaN(observed) && !isNaN(tol)) {
-        if (toleranceOperator === "<") isPass = observed < tol;
-        else if (toleranceOperator === ">") isPass = observed > tol;
-        else if (toleranceOperator === "<=") isPass = observed <= tol;
-        else if (toleranceOperator === ">=") isPass = observed >= tol;
+        if (toleranceOperator === "<" || toleranceOperator === "<=") isPass = observed <= tol;
+        else if (toleranceOperator === ">" || toleranceOperator === ">=") isPass = observed > tol;
         else if (toleranceOperator === "=") isPass = Math.abs(observed - tol) < 0.01;
       }
     }
@@ -290,7 +288,7 @@ const MainTestTableForInventionalRadiology: React.FC<MainTestTableProps> = ({ te
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows);
+      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows, true);
     }
   }
 
@@ -341,7 +339,7 @@ const MainTestTableForInventionalRadiology: React.FC<MainTestTableProps> = ({ te
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential", testRows);
+      addRowsForTest("Accuracy of Operating Potential", testRows, true);
     }
   }
 

@@ -93,6 +93,12 @@ const RadiographyFixedContent: React.FC<RadiographyFixedProps> = ({ serviceId, q
     const validTillDate = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
     return validTillDate >= todayStart;
   };
+  const toolMatchesMachine = (tool: any, machineType: string): boolean => {
+    const machines = tool?.applicableMachines;
+    if (!Array.isArray(machines) || machines.length === 0) return false;
+    const mt = String(machineType || "").trim().toLowerCase();
+    return machines.some((m: any) => String(m).trim().toLowerCase() === mt);
+  };
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -274,8 +280,9 @@ const RadiographyFixedContent: React.FC<RadiographyFixedProps> = ({ serviceId, q
           authorizedSignatory: "",
         });
 
-        const assignedTools =
-          toolsRes?.data?.toolsAssigned || toolsRes?.toolsAssigned || data.toolsAssigned || [];
+        const assignedTools = (
+          toolsRes?.data?.toolsAssigned || toolsRes?.toolsAssigned || data.toolsAssigned || []
+        ).filter((t: any) => toolMatchesMachine(t, machineType));
         console.log("assignedTools----->", assignedTools);
         const mappedTools: Standard[] = assignedTools
           .map((t: any) => ({

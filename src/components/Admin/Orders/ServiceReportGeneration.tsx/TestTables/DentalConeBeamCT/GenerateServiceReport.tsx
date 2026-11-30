@@ -1,5 +1,5 @@
 // GenerateReport-CTScan.tsx
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import AuthorizedSignatorySelect from "../../AuthorizedSignatorySelect";
@@ -8,7 +8,7 @@ import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { saveReportHeaderForCBCT, getReportHeaderForCBCT, getAccuracyOfOperatingPotentialByServiceIdForCBCT, getAccuracyOfIrradiationTimeByServiceIdForCBCT, getLinearityOfMaLoadingByServiceIdForCBCT, getConsistencyOfRadiationOutputByServiceIdForCBCT, getRadiationLeakageLevelByServiceIdForCBCT, getRadiationProtectionSurveyByServiceIdForCBCT, proxyFile,
   saveTimerPreference,
     saveReportPdfForCBCT } from "../../../../../../api";
-import { getDetails, getTools } from "../../../../../../api";
+import { getDetails, getTools, getAssignedToolsForEngineerByMachine } from "../../../../../../api";
 import * as XLSX from 'xlsx';
 import { createCBCTUploadableExcel } from './exportCBCTToExcel';
 import { isExcelFileUrl, resolvePrefillSpreadsheetUrls } from '../../../../../../utils/spreadsheetFile';
@@ -78,6 +78,13 @@ const mapHeaderTools = (raw: any[]): Standard[] =>
         uncertainity: tool?.uncertainity || "",
     }));
 
+const toolMatchesMachine = (tool: any, machineType: string): boolean => {
+    const machines = tool?.applicableMachines;
+    if (!Array.isArray(machines) || machines.length === 0) return false;
+    const mt = String(machineType || "").trim().toLowerCase();
+    return machines.some((m: any) => String(m).trim().toLowerCase() === mt);
+};
+
 const mapAssignedTools = (assignedTools: any[]): Standard[] =>
     (assignedTools || [])
         .map((t: any) => ({
@@ -130,6 +137,7 @@ const DentalConeBeamCTContent: React.FC<{ serviceId: string; qaTestDate?: string
 
     const [details, setDetails] = useState<DetailsResponse | null>(null);
     const [tools, setTools] = useState<Standard[]>([]);
+    const machineInfoRef = useRef<{ machineType: string; engineerId: string } | null>(null);
     const [showTimerModal, setShowTimerModal] = useState(false); // Don't show by default
     const [hasTimer, setHasTimer] = useState<boolean | null>(null); // null = not answered
     const [awaitingExcelConfig, setAwaitingExcelConfig] = useState(Boolean(csvFileUrl || csvFileUrls?.length));
@@ -672,8 +680,21 @@ const DentalConeBeamCTContent: React.FC<{ serviceId: string; qaTestDate?: string
     const refreshAssignedTools = useCallback(async () => {
         if (!serviceId) return;
         try {
-            const toolsRes = await getTools(serviceId);
-            const mappedTools = mapAssignedTools(toolsRes?.data?.toolsAssigned || []);
+            const machineType = machineInfoRef.current?.machineType || "";
+            const engineerId = machineInfoRef.current?.engineerId || "";
+            const [toolsRes, machineToolsRes] = await Promise.all([
+                getTools(serviceId).catch(() => null),
+                engineerId && machineType
+                    ? getAssignedToolsForEngineerByMachine(engineerId, machineType).catch(() => null)
+                    : Promise.resolve(null),
+            ]);
+            const rawTools =
+                machineToolsRes?.data?.toolsAssigned ||
+                toolsRes?.data?.toolsAssigned ||
+                [];
+            const mappedTools = mapAssignedTools(
+                machineType ? rawTools.filter((t: any) => toolMatchesMachine(t, machineType)) : rawTools
+            );
             setTools((prev) => mergeToolStandards(mappedTools, prev));
         } catch (err) {
             console.error("Failed to refresh assigned tools:", err);
@@ -744,7 +765,23 @@ const DentalConeBeamCTContent: React.FC<{ serviceId: string; qaTestDate?: string
                     authorizedSignatory: "",
                 });
 
-                const mappedTools = mapAssignedTools(toolsRes?.data?.toolsAssigned || []);
+                const machineType = String(data.machineType || "Dental Cone Beam CT").trim();
+                const engineerId =
+                    data.engineerAssigned?._id ||
+                    data.engineerAssigned?.id ||
+                    (typeof data.engineerAssigned === "string" ? data.engineerAssigned : "");
+                machineInfoRef.current = { machineType, engineerId: String(engineerId || "") };
+                const machineToolsRes = engineerId
+                    ? await getAssignedToolsForEngineerByMachine(String(engineerId), machineType).catch(() => null)
+                    : null;
+
+                const rawTools =
+                    machineToolsRes?.data?.toolsAssigned ||
+                    toolsRes?.data?.toolsAssigned ||
+                    [];
+                const mappedTools = mapAssignedTools(
+                    rawTools.filter((t: any) => toolMatchesMachine(t, machineType))
+                );
                 setTools((prev) => mergeToolStandards(mappedTools, prev));
             } catch (err: any) {
                 console.error("Failed to load initial data:", err);
@@ -928,7 +965,16 @@ const DentalConeBeamCTContent: React.FC<{ serviceId: string; qaTestDate?: string
 
                     if (Array.isArray(res.data.toolsUsed) && res.data.toolsUsed.length > 0) {
                         const headerTools = mapHeaderTools(res.data.toolsUsed);
-                        setTools((prev) => mergeToolStandards(headerTools, prev));
+                        setTools((prev) => {
+                            const keyOf = (t: Standard) =>
+                                [t.nomenclature, t.make, t.model, t.SrNo, t.calibrationCertificateNo]
+                                    .map((s) => String(s || "").toLowerCase().trim())
+                                    .join("|");
+                            const allowed = new Set(prev.map(keyOf));
+                            const filtered =
+                                allowed.size > 0 ? headerTools.filter((t) => allowed.has(keyOf(t))) : headerTools;
+                            return mergeToolStandards(filtered, prev);
+                        });
                     }
 
                     // Save test IDs

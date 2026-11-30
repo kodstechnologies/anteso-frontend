@@ -19,6 +19,51 @@ interface MainTestTableProps {
   isContinuation?: boolean;
 }
 
+/** Resolve Accuracy of Operating Potential tolerance consistently for summary & detailed tables. */
+export const resolveOperatingPotentialTolerance = (testData: any): {
+  sign: "+" | "-" | "±";
+  value: string;
+  type: string;
+} => {
+  const hasPrimaryRows =
+    Array.isArray(testData?.accuracyOfOperatingPotential?.table2) &&
+    testData.accuracyOfOperatingPotential.table2.length > 0;
+
+  const primarySource = hasPrimaryRows
+    ? testData?.accuracyOfOperatingPotential
+    : testData?.totalFilteration;
+  const secondarySource = hasPrimaryRows
+    ? testData?.totalFilteration
+    : testData?.accuracyOfOperatingPotential;
+
+  const readTolerance = (src: any) => {
+    const tol = src?.tolerance;
+    const signRaw = tol?.sign ?? tol?.Sign ?? src?.toleranceSign;
+    const valRaw = tol?.value ?? tol?.Value ?? tol?.val ?? src?.toleranceValue;
+    const typeRaw = tol?.type ?? src?.toleranceType ?? "";
+    const trimmedVal = valRaw != null ? String(valRaw).trim() : "";
+    return {
+      signRaw,
+      value: trimmedVal,
+      hasValue: trimmedVal !== "",
+      type: String(typeRaw).trim().toLowerCase(),
+    };
+  };
+
+  const primary = readTolerance(primarySource);
+  const secondary = readTolerance(secondarySource);
+
+  const rawSign = primary.signRaw ?? secondary.signRaw;
+  const value = primary.hasValue ? primary.value : secondary.hasValue ? secondary.value : "2.0";
+  const type = primary.type || secondary.type;
+
+  return {
+    sign: normalizePlusMinusSign(rawSign),
+    value,
+    type,
+  };
+};
+
 export const generateRadiographySummaryRows = (testData: any, hasTimer: boolean = false) => {
   const rows: any[] = [];
   let srNo = 1;
@@ -103,10 +148,8 @@ export const generateRadiographySummaryRows = (testData: any, hasTimer: boolean 
       const observed = parseFloat(tiltValue);
       const tol = parseFloat(toleranceValue);
       if (!isNaN(observed) && !isNaN(tol)) {
-        if (toleranceOperator === "<") isPass = observed < tol;
-        else if (toleranceOperator === ">") isPass = observed > tol;
-        else if (toleranceOperator === "<=") isPass = observed <= tol;
-        else if (toleranceOperator === ">=") isPass = observed >= tol;
+        if (toleranceOperator === "<" || toleranceOperator === "<=") isPass = observed <= tol;
+        else if (toleranceOperator === ">" || toleranceOperator === ">=") isPass = observed > tol;
         else if (toleranceOperator === "=") isPass = Math.abs(observed - tol) < 0.01;
       }
     }
@@ -200,22 +243,27 @@ export const generateRadiographySummaryRows = (testData: any, hasTimer: boolean 
     const sourceRows = primaryRows.length > 0 ? primaryRows : fallbackRows;
     const validRows = sourceRows.filter((row: any) => row.setKV || row.appliedKvp || row.avgKvp || row.averageKvp);
     if (validRows.length > 0) {
-      const opPotential = testData.accuracyOfOperatingPotential || {};
-      const toleranceSign = normalizePlusMinusSign(opPotential.tolerance?.sign || opPotential.toleranceSign);
-      const toleranceValue =
-        opPotential.tolerance?.value ||
-        opPotential.toleranceValue ||
-        "2.0";
+      const { sign: toleranceSign, value: toleranceValue, type: toleranceType } =
+        resolveOperatingPotentialTolerance(testData);
       const testRows = validRows.map((row: any) => {
         let isPass = false;
         if (row.remarks === "PASS" || row.remarks === "Pass") isPass = true;
         else if (row.remarks === "FAIL" || row.remarks === "Fail") isPass = false;
         else {
-          const appliedKvp = parseFloat(row.setKV);
-          const avgKvp = parseFloat(row.avgKvp);
-          if (!isNaN(appliedKvp) && !isNaN(avgKvp) && appliedKvp > 0) {
-            const deviation = Math.abs(((avgKvp - appliedKvp) / appliedKvp) * 100);
-            isPass = deviation <= parseFloat(toleranceValue);
+          const appliedKvp = parseFloat(row.setKV || row.appliedKvp);
+          const avgKvp = parseFloat(row.avgKvp || row.averageKvp);
+          const tol = parseFloat(toleranceValue);
+          if (!isNaN(appliedKvp) && !isNaN(avgKvp) && appliedKvp > 0 && !isNaN(tol)) {
+            if (toleranceType === "percent") {
+              const allowedDiff = (appliedKvp * tol) / 100;
+              if (toleranceSign === "+") isPass = avgKvp <= appliedKvp + allowedDiff;
+              else if (toleranceSign === "-") isPass = avgKvp >= appliedKvp - allowedDiff;
+              else isPass = Math.abs(avgKvp - appliedKvp) <= allowedDiff;
+            } else {
+              if (toleranceSign === "+") isPass = avgKvp <= appliedKvp + tol;
+              else if (toleranceSign === "-") isPass = avgKvp >= appliedKvp - tol;
+              else isPass = Math.abs(avgKvp - appliedKvp) <= tol;
+            }
           }
         }
         return {
@@ -225,7 +273,7 @@ export const generateRadiographySummaryRows = (testData: any, hasTimer: boolean 
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows);
+      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows, true);
     }
   }
 
@@ -407,7 +455,7 @@ export const generateRadiographySummaryRows = (testData: any, hasTimer: boolean 
         return {
           specified: row.location || "-",
           measured: measuredValue !== "-" ? `${measuredValue} mGy in one hour` : "-",
-          tolerance: `≤ ${toleranceValue} mGy in one hour`,
+          tolerance: `< ${toleranceValue} mGy (${(parseFloat(String(toleranceValue)) || 1) * 114} mR) in one hour`,
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });

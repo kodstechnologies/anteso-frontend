@@ -9,6 +9,7 @@ import * as XLSX from "xlsx";
 import {
   getDetails,
   getTools,
+  getAssignedToolsForEngineerByMachine,
   saveReportHeaderForRadiographyPortable,
   getReportHeaderForRadiographyPortable,
   proxyFile,
@@ -165,6 +166,13 @@ const RadiographyPortableContent: React.FC<RadiographyPortableProps> = ({ servic
     }
   }
 
+  const toolMatchesMachine = (tool: any, machineType: string): boolean => {
+    const machines = tool?.applicableMachines;
+    if (!Array.isArray(machines) || machines.length === 0) return false;
+    const mt = String(machineType || "").trim().toLowerCase();
+    return machines.some((m: any) => String(m).trim().toLowerCase() === mt);
+  };
+
   // Fetch initial data
   useEffect(() => {
     const fetchInitialData = async () => {
@@ -222,8 +230,23 @@ const RadiographyPortableContent: React.FC<RadiographyPortableProps> = ({ servic
           authorizedSignatory: "",
         });
 
+        const machineType = String(data.machineType || "Radiography (Portable)").trim();
+        const engineerId =
+          data.engineerAssigned?._id ||
+          data.engineerAssigned?.id ||
+          (typeof data.engineerAssigned === "string" ? data.engineerAssigned : "");
+        const machineToolsRes = engineerId
+          ? await getAssignedToolsForEngineerByMachine(String(engineerId), machineType).catch(() => null)
+          : null;
+
+        const assignedTools = (
+          machineToolsRes?.data?.toolsAssigned ||
+          toolsRes?.data?.toolsAssigned ||
+          []
+        ).filter((t: any) => toolMatchesMachine(t, machineType));
+
         // Map tools
-        const mappedTools: Standard[] = toolsRes.data.toolsAssigned.map((t: any, i: number) => ({
+        const mappedTools: Standard[] = assignedTools.map((t: any, i: number) => ({
           slNumber: String(i + 1),
           nomenclature: t.nomenclature,
           make: t.manufacturer || t.make,
@@ -232,7 +255,7 @@ const RadiographyPortableContent: React.FC<RadiographyPortableProps> = ({ servic
           range: t.range,
           certificate: t.certificate || null,
           calibrationCertificateNo: t.calibrationCertificateNo,
-          calibrationValidTill: t.calibrationValidTill.split("T")[0],
+          calibrationValidTill: (t.calibrationValidTill || "").split("T")[0],
           uncertainity: "",
         }));
 

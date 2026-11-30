@@ -126,7 +126,7 @@ const MainTestTableForOPG: React.FC<MainTestTableProps> = ({ testData }) => {
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows);
+      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows, true);
     }
   }
 

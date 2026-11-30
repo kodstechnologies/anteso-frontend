@@ -15,6 +15,16 @@ import { getAllAuthorizedSignatories, deleteAuthorizedSignatory } from '../../..
 import { Modal, Button } from '@mantine/core';
 import toast from 'react-hot-toast';
 
+const formatDateToDDMMYYYY = (dateString: string): string => {
+    if (!dateString || dateString === '-') return '-';
+    const date = new Date(dateString);
+    if (Number.isNaN(date.getTime())) return dateString;
+    const day = String(date.getDate()).padStart(2, '0');
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const year = date.getFullYear();
+    return `${day}/${month}/${year}`;
+};
+
 const AuthorizedSignatory = () => {
     const dispatch = useDispatch();
 
@@ -170,9 +180,7 @@ const AuthorizedSignatory = () => {
                                     title: 'Created At',
                                     sortable: true,
                                     render: (record) =>
-                                        record.createdAt
-                                            ? new Date(record.createdAt).toLocaleDateString()
-                                            : '—',
+                                        formatDateToDDMMYYYY(record.createdAt),
                                 },
                                 {
                                     accessor: 'action',

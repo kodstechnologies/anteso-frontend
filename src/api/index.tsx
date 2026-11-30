@@ -3908,7 +3908,7 @@ export const getDealerManufacturerBranches = async () => {
     }
 }
 
-export const getHospitalsByLeadOwnerBranches = async (leadOwnerId: string, branchNames: string[]) => {
+export const getHospitalsByLeadOwnerBranches = async (leadOwnerId: string, branchNames?: string[]) => {
     try {
         const token = Cookies.get('accessToken');
         const res = await api.get(`/invoice/get-hospitals-by-lead-owner-branches`, {
@@ -3917,7 +3917,7 @@ export const getHospitalsByLeadOwnerBranches = async (leadOwnerId: string, branc
             },
             params: {
                 leadOwnerId,
-                branchNames: (branchNames || []).join(','),
+                ...(branchNames && branchNames.length ? { branchNames: branchNames.join(',') } : {}),
             },
         });
         return res.data;

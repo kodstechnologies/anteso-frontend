@@ -293,7 +293,7 @@ const MainTestTableForCTScan: React.FC<MainTestTableProps> = ({ testData }) => {
 
     const validRows = testData.operatingPotential.table2.filter((row: any) => row.setKV || row.avgKvp);
     if (validRows.length > 0) {
-      const testRows = validRows.map((row: any) => {
+      const testRows = validRows.map((row: any, i: number) => {
         // Use remarks if available, otherwise calculate Pass/Fail
         let isPass = false;
         if (row.remarks === "Pass" || row.remarks === "pass") {
@@ -330,6 +330,7 @@ const MainTestTableForCTScan: React.FC<MainTestTableProps> = ({ testData }) => {
           measured: row.avgKvp || "-",
           tolerance: formatOperatingPotentialTolerance(tolerance),
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
+          toleranceRowSpan: i === 0 ? validRows.length : 0,
         };
       });
       addRowsForTest("Measurement of Operating Potential (kVp Accuracy)", testRows);
@@ -352,7 +353,7 @@ const MainTestTableForCTScan: React.FC<MainTestTableProps> = ({ testData }) => {
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Timer Accuracy", testRows);
+      addRowsForTest("Timer Accuracy (Sec)", testRows);
     }
   }
 

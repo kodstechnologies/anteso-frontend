@@ -62,6 +62,7 @@ function isMammoTable2MaKey(key: string): boolean {
   if (TABLE2_META_KEYS.has(key)) return false;
   if (/^ma\d+/i.test(key)) return true;
   if (/^mA\d+/i.test(key)) return true;
+  if (/^mAs\d+/i.test(key)) return true;
   if (/^\d+mA$/i.test(key)) return true;
   if (/^[a-zA-Z0-9]*mA\d+/i.test(key)) return true;
   return false;
@@ -74,6 +75,9 @@ function canonicalMammoMaKey(key: string): string {
   m = raw.match(/^mA(\d+)$/i);
   if (m) return `ma${m[1]}`;
   m = raw.match(/^(\d+)mA$/i);
+  if (m) return `ma${m[1]}`;
+  // "mAs 10" / "mAs10" / "mAs\d+" — treat the 's' as part of the prefix
+  m = raw.match(/^mAs\s*(\d+)$/i);
   if (m) return `ma${m[1]}`;
   m = raw.match(/mA\s*(\d+)/i);
   if (m) return `ma${m[1]}`;
@@ -102,7 +106,14 @@ function collectMammoTable2MaKeys(table2: any[] | undefined): string[] {
     if (aN !== bN) return aN - bN;
     return a.localeCompare(b);
   });
-  return order;
+  // Drop columns where every row has a null/empty value — those were deleted columns
+  // that the schema default wrote back as empty strings.
+  return order.filter(key => {
+    return (table2 || []).some(row => {
+      const v = cellValueFromRow(row, key);
+      return v !== '' && v !== null && v !== undefined;
+    });
+  });
 }
 
 function formatMammoMaLabelFromKey(key: string): string {
@@ -120,7 +131,7 @@ function cellValueFromRow(row: any, key: string): string {
   const canonicalKey = canonicalMammoMaKey(key);
   const num = canonicalKey.match(/^ma(\d+)$/i)?.[1];
   const candidates = num
-    ? [canonicalKey, `mA${num}`, `ma${num}`, `${num}mA`]
+    ? [canonicalKey, `mA${num}`, `ma${num}`, `${num}mA`, `mAs${num}`, `mAs ${num}`]
     : [canonicalKey, key];
 
   let v: any = undefined;
@@ -141,6 +152,48 @@ function maColumnsFromKeys(maKeys: string[]): MAColumn[] {
     label: formatMammoMaLabelFromKey(key),
     value: '',
   }));
+}
+
+// Pure helper — build the API payload from current rows + settings
+function buildPayload(
+  rows: Array<Table2Row & { avgKvp: string; remarks: 'Pass' | 'Fail' | '' }>,
+  t1Row: Table1Row,
+  tolValue: string,
+  tolType: 'percent' | 'absolute',
+  tolSign: 'plus' | 'minus' | 'both'
+) {
+  return {
+    table1: [t1Row],
+    table2: rows.map((r) => {
+      const maValues: any = {};
+      r.maColumns.forEach(col => {
+        const key = canonicalMammoMaKey(col.label);
+        const parsed = parseFloat(col.value);
+        // Only write columns that have actual values — omitting a key entirely
+        // ensures deleted columns don't reappear via schema defaults.
+        if (!isNaN(parsed)) maValues[key] = parsed;
+      });
+      const values = r.maColumns.map(col => parseFloat(col.value)).filter(v => !isNaN(v));
+      const avgKvp = values.length > 0
+        ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(2)
+        : null;
+      const setKV = parseFloat(r.setKV);
+      let deviation: string | null = null;
+      if (avgKvp && !isNaN(setKV)) {
+        deviation = ((parseFloat(avgKvp) - setKV) / setKV * 100).toFixed(2);
+      }
+      return {
+        setKV,
+        ...maValues,
+        avgKvp: avgKvp ? parseFloat(avgKvp) : null,
+        deviation: deviation ? parseFloat(deviation) : null,
+        remarks: r.remarks,
+      };
+    }),
+    toleranceValue: tolValue,
+    toleranceType: tolType,
+    toleranceSign: tolSign,
+  };
 }
 
 const AccuracyOfOperatingPotential: React.FC<Props> = ({ serviceId, testId: propTestId, onRefresh, refreshKey, initialData }) => {
@@ -202,13 +255,53 @@ const AccuracyOfOperatingPotential: React.FC<Props> = ({ serviceId, testId: prop
       return;
     }
     const columnId = globalMAColumns[index].id;
-    setGlobalMAColumns(prev => prev.filter(col => col.id !== columnId));
-    setTable2Rows(prev =>
-      prev.map(row => ({
-        ...row,
-        maColumns: row.maColumns.filter(col => col.id !== columnId),
-      }))
-    );
+
+    const nextGlobalColumns = globalMAColumns.filter(col => col.id !== columnId);
+    const nextTable2Rows = table2Rows.map(row => ({
+      ...row,
+      maColumns: row.maColumns.filter(col => col.id !== columnId),
+    }));
+
+    setGlobalMAColumns(nextGlobalColumns);
+    setTable2Rows(nextTable2Rows);
+
+    // Persist immediately so the deletion survives a refresh
+    if (testId) {
+      const recalcRows = nextTable2Rows.map((row) => {
+        const values = row.maColumns.map(col => parseFloat(col.value)).filter(v => !isNaN(v));
+        const avg = values.length > 0
+          ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(2)
+          : '';
+        const setKV = parseFloat(row.setKV);
+        let withinTolerance = false;
+        if (!isNaN(setKV) && avg !== '') {
+          const measured = parseFloat(avg);
+          const tol = parseFloat(toleranceValue) || 0;
+          const allowedDiff = toleranceType === 'percent' ? (setKV * tol) / 100 : tol;
+          if (toleranceSign === 'plus') withinTolerance = measured <= setKV + allowedDiff;
+          else if (toleranceSign === 'minus') withinTolerance = measured >= setKV - allowedDiff;
+          else withinTolerance = Math.abs(measured - setKV) <= allowedDiff;
+        }
+        return {
+          ...row,
+          avgKvp: avg,
+          remarks: (!isNaN(parseFloat(row.setKV)) && avg !== '')
+            ? (withinTolerance ? 'Pass' : 'Fail') as 'Pass' | 'Fail'
+            : '' as const,
+        };
+      });
+
+      const payload = buildPayload(
+        recalcRows,
+        table1Row,
+        toleranceValue,
+        toleranceType,
+        toleranceSign
+      );
+      updateAccuracyOfOperatingPotentialForMammography(testId, payload)
+        .then(() => { onRefresh?.(); })
+        .catch(() => toast.error('Failed to persist column deletion'));
+    }
   };
 
   // Update mA column header label (editable in table header) — must mirror into every row for save + consistency
@@ -442,44 +535,13 @@ const AccuracyOfOperatingPotential: React.FC<Props> = ({ serviceId, testId: prop
     if (!isFormValid) return;
     setIsSaving(true);
 
-    // Build dynamic payload
-    const payload: any = {
-      table1: [table1Row],
-      table2: table2RowsWithCalculations.map((r) => {
-        // Create dynamic object with mA columns
-        const maValues: any = {};
-        r.maColumns.forEach(col => {
-          // Persist normalized key to avoid duplicate columns after reload (mA10/ma10/10mA)
-          const key = canonicalMammoMaKey(col.label);
-          maValues[key] = parseFloat(col.value) || null;
-        });
-
-        const values = r.maColumns
-          .map(col => parseFloat(col.value))
-          .filter(v => !isNaN(v));
-
-        const avgKvp = values.length > 0
-          ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(2)
-          : null;
-
-        const setKV = parseFloat(r.setKV);
-        let deviation: string | null = null;
-        if (avgKvp && !isNaN(setKV)) {
-          deviation = ((parseFloat(avgKvp) - setKV) / setKV * 100).toFixed(2);
-        }
-
-        return {
-          setKV: setKV,
-          ...maValues, // Spread dynamic mA values
-          avgKvp: avgKvp ? parseFloat(avgKvp) : null,
-          deviation: deviation ? parseFloat(deviation) : null,
-          remarks: r.remarks,
-        };
-      }),
+    const payload = buildPayload(
+      table2RowsWithCalculations,
+      table1Row,
       toleranceValue,
       toleranceType,
-      toleranceSign,
-    };
+      toleranceSign
+    );
 
     try {
       let res;

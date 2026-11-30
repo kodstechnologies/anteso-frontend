@@ -9,6 +9,7 @@ import * as XLSX from "xlsx";
 import {
   getDetails,
   getTools,
+  getAssignedToolsForEngineerByMachine,
   saveReportHeaderForRadiographyMobile,
   getReportHeaderForRadiographyMobile,
   proxyFile,
@@ -77,6 +78,12 @@ const RadiographyMobileContent: React.FC<RadiographyMobileProps> = ({ serviceId,
   const navigate = useNavigate();
   const pickRpId = (obj: any): string =>
     obj?.rpId || obj?.rpid || obj?.rpID || obj?.RPId || obj?.engineerAssigned?.rpId || "";
+  const toolMatchesMachine = (tool: any, machineType: string): boolean => {
+    const machines = tool?.applicableMachines;
+    if (!Array.isArray(machines) || machines.length === 0) return false;
+    const mt = String(machineType || "").trim().toLowerCase();
+    return machines.some((m: any) => String(m).trim().toLowerCase() === mt);
+  };
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -299,7 +306,22 @@ const RadiographyMobileContent: React.FC<RadiographyMobileProps> = ({ serviceId,
           authorizedSignatory: "",
         });
 
-        const mappedTools: Standard[] = toolsRes.data.toolsAssigned.map((t: any, i: number) => ({
+        const machineType = String(data.machineType || "Radiography (Mobile)").trim();
+        const engineerId =
+          data.engineerAssigned?._id ||
+          data.engineerAssigned?.id ||
+          (typeof data.engineerAssigned === "string" ? data.engineerAssigned : "");
+        const machineToolsRes = engineerId
+          ? await getAssignedToolsForEngineerByMachine(String(engineerId), machineType).catch(() => null)
+          : null;
+
+        const assignedTools = (
+          machineToolsRes?.data?.toolsAssigned ||
+          toolsRes?.data?.toolsAssigned ||
+          []
+        ).filter((t: any) => toolMatchesMachine(t, machineType));
+
+        const mappedTools: Standard[] = assignedTools.map((t: any, i: number) => ({
           slNumber: String(i + 1),
           nomenclature: t.nomenclature,
           make: t.manufacturer || t.make,
@@ -308,7 +330,7 @@ const RadiographyMobileContent: React.FC<RadiographyMobileProps> = ({ serviceId,
           range: t.range,
           certificate: t.certificate || null,
           calibrationCertificateNo: t.calibrationCertificateNo,
-          calibrationValidTill: t.calibrationValidTill.split("T")[0],
+          calibrationValidTill: (t.calibrationValidTill || "").split("T")[0],
           uncertainity: "",
         }));
         setTools(mappedTools);

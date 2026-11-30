@@ -16,6 +16,7 @@ import {
   getEquipmentSettingByServiceIdForMammography,
   getMaximumRadiationLevelByServiceIdForMammography,
   getTools,
+  getAssignedToolsForEngineerByMachine,
 saveReportPdfForMammography } from "../../../../../../api";
 import { normalizePlusMinusSign } from "../shared/mainTestTableDisplay";
 import MainTestTableForMammography, {
@@ -348,6 +349,12 @@ const ViewServiceReportMammography: React.FC<ViewServiceReportMammographyProps> 
           getDetails(serviceId).catch(() => null),
           getTools(serviceId).catch(() => null),
         ]);
+        const toolMatchesMachine = (tool: any, machineType: string): boolean => {
+          const machines = tool?.applicableMachines;
+          if (!Array.isArray(machines) || machines.length === 0) return false;
+          const mt = String(machineType || "").trim().toLowerCase();
+          return machines.some((m: any) => String(m).trim().toLowerCase() === mt);
+        };
         const normalizeTools = (raw: any): Tool[] => {
           if (!Array.isArray(raw)) return [];
           return raw.map((tool: any, index: number) => ({
@@ -393,8 +400,32 @@ const ViewServiceReportMammography: React.FC<ViewServiceReportMammographyProps> 
           const headerTools = normalizeTools(
             data.toolsUsed || data.tools || data.standards || data.toolsAssigned
           );
-          const assignedTools = normalizeTools(toolsRes?.data?.toolsAssigned || []);
-          const mergedTools = mergeTools(headerTools, assignedTools);
+          const dd = detailsRes?.data?.data || detailsRes?.data || {};
+          const machineType = String(dd?.machineType || data?.machineType || data?.nomenclature || "").trim();
+          const engineerId =
+            dd?.engineerAssigned?._id ||
+            dd?.engineerAssigned?.id ||
+            (typeof dd?.engineerAssigned === "string" ? dd.engineerAssigned : "");
+          const machineToolsRes = engineerId
+            ? await getAssignedToolsForEngineerByMachine(String(engineerId), machineType).catch(() => null)
+            : null;
+          const assignedTools = normalizeTools(
+            (toolsRes?.data?.toolsAssigned || toolsRes?.data?.data?.toolsAssigned || [])
+              .filter((t: any) => toolMatchesMachine(t, machineType))
+          );
+          const machineTools = normalizeTools(
+            (machineToolsRes?.data?.toolsAssigned || machineToolsRes?.toolsAssigned || [])
+              .filter((t: any) => toolMatchesMachine(t, machineType))
+          );
+          const liveTools = mergeTools(machineTools, assignedTools);
+          const toolKeyOf = (t: Tool) =>
+            [t.nomenclature, t.make, t.model, t.SrNo, t.calibrationCertificateNo]
+              .map((s) => String(s || "").toLowerCase().trim())
+              .join("|");
+          const allowedKeys = new Set(liveTools.map(toolKeyOf));
+          const filteredHeaderTools =
+            allowedKeys.size > 0 ? headerTools.filter((t) => allowedKeys.has(toolKeyOf(t))) : headerTools;
+          const mergedTools = mergeTools(filteredHeaderTools, liveTools);
           const detailsData = (detailsRes as any)?.data?.data || (detailsRes as any)?.data || {};
           const detailsFirstQaTest = Array.isArray(detailsData?.qaTests) ? detailsData.qaTests[0] : null;
           const qaTestDateStr = (() => {
@@ -652,14 +683,17 @@ const ViewServiceReportMammography: React.FC<ViewServiceReportMammographyProps> 
                 remarks: hasData ? (isPass ? "Pass" : "Fail") : "-",
               };
             })(),
-            irradiationTime: irradiationTimeRes || (() => {
-              const test = data.AccuracyOfIrradiationTimeMammography;
+            irradiationTime: (() => {
+              // Prefer data from direct API call, fallback to report header data
+              const test = irradiationTimeRes || data.AccuracyOfIrradiationTimeMammography;
               if (!test) return null;
               const tolValue = parseFloat(test.tolerance?.value) || 10;
               const operator = test.tolerance?.operator || "<=";
 
               return {
                 ...test,
+                testConditions: test.testConditions || { fcd: "", kv: "", ma: "" },
+                irradiationTimes: test.irradiationTimes || [],
                 table: (test.irradiationTimes || []).map((row: any) => {
                   const setNum = parseFloat(row.setTime) || 0;
                   const measNum = parseFloat(row.measuredTime) || 0;
@@ -877,6 +911,23 @@ const ViewServiceReportMammography: React.FC<ViewServiceReportMammographyProps> 
     if (s === ">" || s === "greater than" || s === "greaterthan") return ">";
     if (s === "=" || s === "equal" || s === "equals") return "=";
     return "<=";
+  };
+
+  const operatorToHtmlEntity = (operator: string): string => {
+    switch (operator) {
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '<=':
+        return '&lt;=';
+      case '>=':
+        return '&gt;=';
+      case '=':
+        return '=';
+      default:
+        return operator;
+    }
   };
 
   const compareByOperator = (value: number, threshold: number, rawOperator: any): boolean => {
@@ -1528,9 +1579,36 @@ const ViewServiceReportMammography: React.FC<ViewServiceReportMammographyProps> 
                   srNo: sourceRow.srNo,
                   parameter: `${sourceRow.parameter} (Cont.)`,
                   rowSpan: groupCountInStore,
+                  ...(sourceRow.hasToleranceRowSpan
+                    ? {
+                        tolerance: sourceRow.tolerance,
+                        toleranceRowSpan: groupCountInStore,
+                        hasToleranceRowSpan: true,
+                      }
+                    : {}),
+                  ...(sourceRow.hasMeasuredRowSpan
+                    ? {
+                        measured: sourceRow.measured,
+                        measuredRowSpan: groupCountInStore,
+                        hasMeasuredRowSpan: true,
+                      }
+                    : {}),
                 };
               }
               return r;
+            }).map((r, rowIdx, arr) => {
+              if (!r.isFirstRow) return r;
+              let span = 1;
+              for (let k = rowIdx + 1; k < arr.length; k++) {
+                if (arr[k].isFirstRow) break;
+                span++;
+              }
+              return {
+                ...r,
+                rowSpan: span,
+                ...(r.hasToleranceRowSpan ? { toleranceRowSpan: span } : {}),
+                ...(r.hasMeasuredRowSpan ? { measuredRowSpan: span } : {}),
+              };
             });
 
             return (
@@ -1613,7 +1691,7 @@ const ViewServiceReportMammography: React.FC<ViewServiceReportMammographyProps> 
                       <table style={tableStyle} className="compact-table">
                         <thead>
                           <tr>
-                            {["Set Time (mSec)", "Measured Time (mSec)", "% Error", "Remarks"].map((h) => (
+                            {["Set Time (Sec)", "Measured Time (Sec)", "% Error", "Remarks"].map((h) => (
                               <th key={h} style={cellStyle({ fontWeight: 700, border: "0.1px solid #666" })}>
                                 {h}
                               </th>
@@ -1665,7 +1743,7 @@ const ViewServiceReportMammography: React.FC<ViewServiceReportMammographyProps> 
                         <tr>
                           <th style={cellStyle({ fontWeight: 700, border: "0.1px solid #666" })}>Applied kVp</th>
                           {testData.accuracyOfOperatingPotential.mAStations?.map((ma: string, idx: number) => (
-                            <th key={idx} style={cellStyle({ fontWeight: 700, border: "0.1px solid #666" })}>{ma}</th>
+                            <th key={idx} style={cellStyle({ fontWeight: 700, border: "0.1px solid #666" })}>{ma.replace('mA', 'mAs')}</th>
                           ))}
                           <th style={cellStyle({ fontWeight: 700, border: "0.1px solid #666" })}>Average kVp</th>
                           <th style={cellStyle({ fontWeight: 700, border: "0.1px solid #666" })}>Remarks</th>
@@ -1845,7 +1923,7 @@ const ViewServiceReportMammography: React.FC<ViewServiceReportMammographyProps> 
                 {testData.linearityOfMasLLoading.tolerance && (
                   <div className="bg-gray-50 p-4 print:p-1 rounded border" style={{ padding: '2px 4px', marginTop: '4px' }}>
                     <p className="text-sm print:text-[9px]" style={{ fontSize: '11px', margin: '2px 0' }}>
-                      <strong>Tolerance (CoL):</strong> {normalizeComparisonOperator(testData.linearityOfMasLLoading.toleranceOperator || "<=")} {testData.linearityOfMasLLoading.tolerance || "0.1"}
+                      <strong>Tolerance (CoL):</strong> <span dangerouslySetInnerHTML={{ __html: operatorToHtmlEntity(normalizeComparisonOperator(testData.linearityOfMasLLoading.toleranceOperator || "<=")) }} /> {testData.linearityOfMasLLoading.tolerance || "0.1"}
                     </p>
                   </div>
                 )}
@@ -2022,7 +2100,7 @@ const ViewServiceReportMammography: React.FC<ViewServiceReportMammographyProps> 
                 {testData.maLoadingStations.tolerance && (
                   <div className="bg-gray-50 p-4 print:p-1 rounded border">
                     <p className="text-sm print:text-[10px]" style={{ fontSize: '10px' }}>
-                      <strong>Tolerance (CoL):</strong> {normalizeComparisonOperator(testData.maLoadingStations.toleranceOperator || "<=")} {testData.maLoadingStations.tolerance || "0.1"}
+                      <strong>Tolerance (CoL):</strong> <span dangerouslySetInnerHTML={{ __html: operatorToHtmlEntity(normalizeComparisonOperator(testData.maLoadingStations.toleranceOperator || "<=")) }} /> {testData.maLoadingStations.tolerance || "0.1"}
                     </p>
                   </div>
                 )}
@@ -2421,16 +2499,157 @@ const ViewServiceReportMammography: React.FC<ViewServiceReportMammographyProps> 
                   </table>
                 </div>
 
-                <div className="bg-gray-50 p-4 print:p-1 rounded border" style={{ padding: '4px 6px', marginTop: '4px' }}>
-                  <p className="text-sm print:text-[8px] font-bold" style={{ fontSize: '10px', margin: '2px 0' }}>
-                    <strong>Tolerance:</strong> Maximum Leakage Radiation Level at 1 meter from the Focus should be {testData.radiationLeakageLevel.toleranceOperator === 'less than or equal to' ? '<' : testData.radiationLeakageLevel.toleranceOperator === 'greater than or equal to' ? '>' : '='} {testData.radiationLeakageLevel.toleranceValue || "1"} mGy ({parseFloat(testData.radiationLeakageLevel.toleranceValue || "1") * 114} mR) in one hour.
-                  </p>
-                  {testData.radiationLeakageLevel.remark && (
-                    <p className="text-sm print:text-[8px] font-bold mt-1" style={{ fontSize: '10px', margin: '2px 0' }}>
-                      <strong>Final Remark:</strong> <span className={testData.radiationLeakageLevel.remark.includes("Pass") || testData.radiationLeakageLevel.remark.includes("PASS") ? "text-green-600" : "text-red-600"}>{testData.radiationLeakageLevel.remark}</span>
-                    </p>
-                  )}
-                </div>
+                {(() => {
+                  const leak = testData.radiationLeakageLevel;
+                  const maValue = parseFloat(leak.ma || leak.settings?.ma || "0");
+                  const workloadValue = parseFloat(leak.workload || "0");
+                  const tolVal = parseFloat(leak.toleranceValue || "1") || 1;
+                  const tolOpRaw = String(leak.toleranceOperator || "less than").trim().toLowerCase();
+                  const tolSymbol =
+                    tolOpRaw === ">" || tolOpRaw === "greater than" || tolOpRaw === "gt" || tolOpRaw === "greater than or equal to"
+                      ? ">"
+                      : tolOpRaw === "=" || tolOpRaw === "==" || tolOpRaw === "equals" || tolOpRaw === "equal to"
+                        ? "="
+                        : "<";
+                  const getSummary = (locName: string) => {
+                    let row: any;
+                    if (locName === "Tube Housing") {
+                      row = leak.leakageMeasurements?.find((m: any) => {
+                        const loc = String(m.location || "").trim().toLowerCase();
+                        return (
+                          loc === "tube housing" ||
+                          loc === "tube" ||
+                          (loc.includes("tube") && !loc.includes("collimator"))
+                        );
+                      });
+                    } else if (locName === "Collimator") {
+                      row = leak.leakageMeasurements?.find((m: any) => {
+                        const loc = String(m.location || "").trim().toLowerCase();
+                        return loc === "collimator" || loc.includes("collimator");
+                      });
+                    } else {
+                      row = leak.leakageMeasurements?.find((m: any) => m.location === locName);
+                    }
+                    if (!row) return null;
+                    const vals = [row.left, row.right, row.front, row.back, row.top]
+                      .map((v: any) => parseFloat(v) || 0)
+                      .filter((v: number) => v > 0);
+                    const rowMax = vals.length > 0 ? Math.max(...vals) : 0;
+                    if (rowMax <= 0 || maValue <= 0 || workloadValue <= 0) return null;
+                    const resMR = (workloadValue * rowMax) / (60 * maValue);
+                    return { rowMax, resMR, resMGy: resMR / 114 };
+                  };
+                  const tubeSummary = getSummary("Tube Housing");
+                  const collimatorSummary = getSummary("Collimator");
+                  return (
+                    <div style={{ marginTop: "10px" }}>
+                      <div
+                        style={{
+                          border: "1px solid #888",
+                          padding: "4px 8px",
+                          marginBottom: "6px",
+                          background: "#fafafa",
+                        }}
+                      >
+                        <p style={{ fontSize: "10px", fontWeight: "bold", marginBottom: "2px" }}>
+                          Calculation Formula:
+                        </p>
+                        <p
+                          style={{
+                            fontSize: "10px",
+                            textAlign: "center",
+                            fontFamily: "monospace",
+                            border: "1px dashed #999",
+                            padding: "2px",
+                          }}
+                        >
+                          Maximum Leakage (mR in 1 hr) = (Workload × Max Exposure) / (60 × mA)
+                        </p>
+                        <p style={{ fontSize: "9px", marginTop: "2px", color: "#555", fontStyle: "italic" }}>
+                          Where: Workload = {workloadValue} mA in one hour | mA = {maValue} | 1 mGy = 114 mR
+                        </p>
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                        {tubeSummary && (
+                          <div
+                            style={{
+                              flex: 1,
+                              border: "0.1px solid #666",
+                              padding: "4px",
+                              fontSize: "10px",
+                              minWidth: "140px",
+                            }}
+                          >
+                            <p style={{ fontWeight: "bold", marginBottom: "2px" }}>Tube Housing Summary:</p>
+                            <p>
+                              Max Measured: <strong>{tubeSummary.rowMax} mR/hr</strong>
+                            </p>
+                            <p>
+                              Result: ({workloadValue} × {tubeSummary.rowMax}) / (60 × {maValue}) ={" "}
+                              <strong>{tubeSummary.resMR.toFixed(3)} mR</strong>
+                            </p>
+                            <p>
+                              In mGy: {tubeSummary.resMR.toFixed(3)} / 114 ={" "}
+                              <strong>{tubeSummary.resMGy.toFixed(4)} mGy</strong>
+                            </p>
+                          </div>
+                        )}
+                        {collimatorSummary && (
+                          <div
+                            style={{
+                              flex: 1,
+                              border: "0.1px solid #666",
+                              padding: "4px",
+                              fontSize: "10px",
+                              minWidth: "140px",
+                            }}
+                          >
+                            <p style={{ fontWeight: "bold", marginBottom: "2px" }}>Collimator Summary:</p>
+                            <p>
+                              Max Measured: <strong>{collimatorSummary.rowMax} mR/hr</strong>
+                            </p>
+                            <p>
+                              Result: ({workloadValue} × {collimatorSummary.rowMax}) / (60 × {maValue}) ={" "}
+                              <strong>{collimatorSummary.resMR.toFixed(3)} mR</strong>
+                            </p>
+                            <p>
+                              In mGy: {collimatorSummary.resMR.toFixed(3)} / 114 ={" "}
+                              <strong>{collimatorSummary.resMGy.toFixed(4)} mGy</strong>
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                      <p
+                        style={{
+                          fontSize: "10px",
+                          marginTop: "6px",
+                          border: "0.1px solid #666",
+                          padding: "2px 6px",
+                        }}
+                      >
+                        <strong>Tolerance:</strong> Maximum Leakage Radiation Level at 1 meter from the Focus
+                        should be {tolSymbol}{" "}
+                        <strong>
+                          {tolVal} mGy ({(tolVal * 114).toFixed(0)} mR) in one hour.
+                        </strong>
+                      </p>
+                      {leak.remark && (
+                        <p style={{ fontSize: "10px", marginTop: "4px" }}>
+                          <strong>Final Remark:</strong>{" "}
+                          <span
+                            className={
+                              String(leak.remark).includes("Pass") || String(leak.remark).includes("PASS")
+                                ? "text-green-600"
+                                : "text-red-600"
+                            }
+                          >
+                            {leak.remark}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

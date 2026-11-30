@@ -12,13 +12,16 @@ import {
 import { generatePDF } from "../../../../../../utils/generatePDF";
 import {
   EmbeddedViewReportPdfProps,
+  
   getEmbeddedReportContentId,
   saveGeneratedReportPdfToDb,
   useEmbeddedReportPdfAutoSave,
 } from "../shared/embeddedViewReportPdf";
 import { formatCentralBeamObservedTilt } from "../centralBeamTiltDisplay";
-import { normalizePlusMinusSign } from "../shared/mainTestTableDisplay";
-import MainTestTableForRadiographyFixed, { generateRadiographySummaryRows } from "./MainTestTableForRadiographyFixed";
+import MainTestTableForRadiographyFixed, {
+  generateRadiographySummaryRows,
+  resolveOperatingPotentialTolerance,
+} from "./MainTestTableForRadiographyFixed";
 import { ReportPdfPageHeader } from "./component/Header";
 import { ReportPdfPageFooter } from "./component/Footer";
 import { ReportPdfPageFooterEnd } from "./component/FooterEnd";
@@ -125,6 +128,12 @@ const ViewServiceReportRadiographyFixed: React.FC<ViewServiceReportProps> = ({
     const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const validTillDate = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
     return validTillDate >= todayStart;
+  };
+  const toolMatchesMachine = (tool: any, machineType: string): boolean => {
+    const machines = tool?.applicableMachines;
+    if (!Array.isArray(machines) || machines.length === 0) return false;
+    const mt = String(machineType || "").trim().toLowerCase();
+    return machines.some((m: any) => String(m).trim().toLowerCase() === mt);
   };
 
   const [loading, setLoading] = useState(true);
@@ -251,13 +260,25 @@ const ViewServiceReportRadiographyFixed: React.FC<ViewServiceReportProps> = ({
           const headerTools = normalizeTools(
             data.toolsUsed || data.tools || data.standards || data.toolsAssigned
           );
+          // getTools(serviceId) returns every tool assigned to the engineer — keep only
+          // those whose applicableMachines includes this report's machine type.
           const assignedTools = normalizeTools(
-            toolsRes?.data?.toolsAssigned || toolsRes?.data?.data?.toolsAssigned || []
+            (toolsRes?.data?.toolsAssigned || toolsRes?.data?.data?.toolsAssigned || [])
+              .filter((t: any) => toolMatchesMachine(t, machineType))
           );
           const machineTools = normalizeTools(
-            machineToolsRes?.data?.toolsAssigned || machineToolsRes?.toolsAssigned || []
+            (machineToolsRes?.data?.toolsAssigned || machineToolsRes?.toolsAssigned || [])
+              .filter((t: any) => toolMatchesMachine(t, machineType))
           );
-          const mergedTools = mergeTools(headerTools, mergeTools(machineTools, assignedTools));
+          const liveTools = mergeTools(machineTools, assignedTools);
+          const toolKeyOf = (t: Tool) =>
+            [t.nomenclature, t.make, t.model, t.SrNo, t.calibrationCertificateNo]
+              .map((s) => String(s || "").toLowerCase().trim())
+              .join("|");
+          const allowedKeys = new Set(liveTools.map(toolKeyOf));
+          const filteredHeaderTools =
+            allowedKeys.size > 0 ? headerTools.filter((t) => allowedKeys.has(toolKeyOf(t))) : headerTools;
+          const mergedTools = mergeTools(filteredHeaderTools, liveTools);
           setReport({
             customerName: data.customerName || "N/A",
             address: data.address || "N/A",
@@ -736,10 +757,37 @@ const ViewServiceReportRadiographyFixed: React.FC<ViewServiceReportProps> = ({
                   isFirstRow: true,
                   srNo: sourceRow.srNo,
                   parameter: `${sourceRow.parameter} (Cont.)`,
-                  rowSpan: groupCountInStore
+                  rowSpan: groupCountInStore,
+                  ...(sourceRow.hasToleranceRowSpan
+                    ? {
+                        tolerance: sourceRow.tolerance,
+                        toleranceRowSpan: groupCountInStore,
+                        hasToleranceRowSpan: true,
+                      }
+                    : {}),
+                  ...(sourceRow.hasMeasuredRowSpan
+                    ? {
+                        measured: sourceRow.measured,
+                        measuredRowSpan: groupCountInStore,
+                        hasMeasuredRowSpan: true,
+                      }
+                    : {}),
                 };
               }
               return r;
+            }).map((r, rowIdx, arr) => {
+              if (!r.isFirstRow) return r;
+              let span = 1;
+              for (let k = rowIdx + 1; k < arr.length; k++) {
+                if (arr[k].isFirstRow) break;
+                span++;
+              }
+              return {
+                ...r,
+                rowSpan: span,
+                ...(r.hasToleranceRowSpan ? { toleranceRowSpan: span } : {}),
+                ...(r.hasMeasuredRowSpan ? { measuredRowSpan: span } : {}),
+              };
             });
 
             return (
@@ -1120,15 +1168,12 @@ const ViewServiceReportRadiographyFixed: React.FC<ViewServiceReportProps> = ({
                     : [];
                   const rows = primaryRows.length > 0 ? primaryRows : fallbackRows;
                   const stationLabels =
-                    testData.accuracyOfOperatingPotential?.mAStations ||
-                    testData.totalFilteration?.mAStations ||
+                    (primaryRows.length > 0
+                      ? testData.accuracyOfOperatingPotential?.mAStations || testData.totalFilteration?.mAStations
+                      : testData.totalFilteration?.mAStations || testData.accuracyOfOperatingPotential?.mAStations) ||
                     ["10 mA", "100 mA"];
-                  const kvTolerance =
-                    testData.accuracyOfOperatingPotential?.tolerance ||
-                    testData.totalFilteration?.tolerance;
-                  const kvToleranceVal =
-                    kvTolerance &&
-                    (kvTolerance.value ?? kvTolerance.Value ?? kvTolerance.val);
+                  const { sign: kvToleranceSign, value: kvToleranceVal } =
+                    resolveOperatingPotentialTolerance(testData);
                   if (rows.length === 0) return null;
                   return (
                     <div style={{ marginBottom: "5px" }}>
@@ -1167,14 +1212,11 @@ const ViewServiceReportRadiographyFixed: React.FC<ViewServiceReportProps> = ({
                           })}
                         </tbody>
                       </table>
-                      {kvTolerance &&
-                        kvToleranceVal != null &&
-                        String(kvToleranceVal).trim() !== "" && (
-                          <p style={{ fontSize: "11px", marginTop: "4px" }}>
-                            <strong>Tolerance:</strong> {normalizePlusMinusSign(kvTolerance.sign ?? kvTolerance.Sign)}{" "}
-                            {String(kvToleranceVal).trim()} kVp
-                          </p>
-                        )}
+                      {kvToleranceVal !== "" && (
+                        <p style={{ fontSize: "11px", marginTop: "4px" }}>
+                          <strong>Tolerance:</strong> {kvToleranceSign} {kvToleranceVal} kVp
+                        </p>
+                      )}
                     </div>
                   );
                 })()}

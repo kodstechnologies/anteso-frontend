@@ -100,14 +100,10 @@ export const generateFixedRadioFluroSummaryRows = (testData: any, hasTimer: bool
       const observed = parseFloat(tiltValue);
       const tol = parseFloat(toleranceValue);
       if (!isNaN(observed) && !isNaN(tol)) {
-        if (toleranceOperator === "<") {
-          isPass = observed < tol;
-        } else if (toleranceOperator === ">") {
-          isPass = observed > tol;
-        } else if (toleranceOperator === "<=") {
+        if (toleranceOperator === "<" || toleranceOperator === "<=") {
           isPass = observed <= tol;
-        } else if (toleranceOperator === ">=") {
-          isPass = observed >= tol;
+        } else if (toleranceOperator === ">" || toleranceOperator === ">=") {
+          isPass = observed > tol;
         } else if (toleranceOperator === "=") {
           isPass = Math.abs(observed - tol) < 0.01;
         }
@@ -232,7 +228,7 @@ export const generateFixedRadioFluroSummaryRows = (testData: any, hasTimer: bool
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows);
+      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows, true);
     }
   }
 
@@ -278,7 +274,7 @@ export const generateFixedRadioFluroSummaryRows = (testData: any, hasTimer: bool
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential", testRows);
+      addRowsForTest("Accuracy of Operating Potential", testRows, true);
     }
   }
 

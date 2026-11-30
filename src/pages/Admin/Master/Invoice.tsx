@@ -461,8 +461,22 @@ const Invoices: React.FC = () => {
                 records={paginatedRecords}
                 columns={[
                   { accessor: 'invoiceId', title: 'Invoice ID', sortable: true },
-                  { accessor: 'srfNumber', title: 'SRF No', sortable: true },
-                  { accessor: 'leadOwner', title: 'Lead Owner', sortable: true },
+                  {
+                    accessor: 'srfNumber',
+                    title: 'SRF No',
+                    sortable: true,
+                    render: (row: Invoice) => (
+                      <div className="whitespace-normal break-words">{row.srfNumber || '-'}</div>
+                    ),
+                  },
+                  {
+                    accessor: 'leadOwner',
+                    title: 'Lead Owner',
+                    sortable: true,
+                    render: (row: Invoice) => (
+                      <div className="whitespace-normal break-words">{row.leadOwner || '-'}</div>
+                    ),
+                  },
 
                   { accessor: 'buyerName', title: 'Customer Name', sortable: true },
                   { accessor: 'address', title: 'Address', sortable: true },

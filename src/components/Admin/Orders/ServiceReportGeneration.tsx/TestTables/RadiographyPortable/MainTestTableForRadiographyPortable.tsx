@@ -95,7 +95,7 @@ const MainTestTableForRadiographyPortable: React.FC<MainTestTableProps> = ({ tes
       const tol = parseFloat(toleranceValue);
       if (!isNaN(observed) && !isNaN(tol)) {
         if (toleranceOperator === "<" || toleranceOperator === "<=") {
-          isPass = observed < tol;
+          isPass = observed <= tol;
         } else if (toleranceOperator === ">" || toleranceOperator === ">=") {
           isPass = observed > tol;
         } else if (toleranceOperator === "=") {
@@ -239,7 +239,7 @@ const MainTestTableForRadiographyPortable: React.FC<MainTestTableProps> = ({ tes
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows);
+      addRowsForTest("Accuracy of Operating Potential (kVp Accuracy)", testRows, true);
     }
   }
 

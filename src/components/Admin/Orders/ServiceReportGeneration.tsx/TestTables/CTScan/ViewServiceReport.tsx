@@ -2,7 +2,7 @@
 import { normalizePlusMinusSign } from "../shared/mainTestTableDisplay";
 import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { getReportHeaderForCTScan, getDetails, getTools , saveReportPdfForCTScan } from "../../../../../../api";
+import { getReportHeaderForCTScan, getDetails, getTools, getAssignedToolsForEngineerByMachine , saveReportPdfForCTScan } from "../../../../../../api";
 import MainTestTableForCTScan from "./MainTestTableForCTScan";
 import MechanicalTestSummary from "./MechanicalTestSummary";
 import { generatePDF, estimateReportPages } from "../../../../../../utils/generatePDF";
@@ -169,6 +169,12 @@ const ViewServiceReportCTScan: React.FC<ViewServiceReportCTScanProps> = ({
           localStorage.setItem(`ctscan_tube_type_${serviceId}`, resolvedTubeType);
         }
 
+        const toolMatchesMachine = (tool: any, machineType: string): boolean => {
+          const machines = tool?.applicableMachines;
+          if (!Array.isArray(machines) || machines.length === 0) return false;
+          const mt = String(machineType || "").trim().toLowerCase();
+          return machines.some((m: any) => String(m).trim().toLowerCase() === mt);
+        };
         const normalizeTools = (raw: any): Tool[] => {
           if (!Array.isArray(raw)) return [];
           return raw.map((tool: any, index: number) => ({
@@ -214,8 +220,32 @@ const ViewServiceReportCTScan: React.FC<ViewServiceReportCTScanProps> = ({
           const headerTools = normalizeTools(
             data.toolsUsed || data.tools || data.standards || data.toolsAssigned
           );
-          const assignedTools = normalizeTools(toolsRes?.data?.toolsAssigned || []);
-          const mergedTools = mergeTools(headerTools, assignedTools);
+          const dd = detailsRes?.data?.data || detailsRes?.data || {};
+          const machineType = String(dd?.machineType || data?.machineType || data?.nomenclature || "").trim();
+          const engineerId =
+            dd?.engineerAssigned?._id ||
+            dd?.engineerAssigned?.id ||
+            (typeof dd?.engineerAssigned === "string" ? dd.engineerAssigned : "");
+          const machineToolsRes = engineerId
+            ? await getAssignedToolsForEngineerByMachine(String(engineerId), machineType).catch(() => null)
+            : null;
+          const assignedTools = normalizeTools(
+            (toolsRes?.data?.toolsAssigned || toolsRes?.data?.data?.toolsAssigned || [])
+              .filter((t: any) => toolMatchesMachine(t, machineType))
+          );
+          const machineTools = normalizeTools(
+            (machineToolsRes?.data?.toolsAssigned || machineToolsRes?.toolsAssigned || [])
+              .filter((t: any) => toolMatchesMachine(t, machineType))
+          );
+          const liveTools = mergeTools(machineTools, assignedTools);
+          const toolKeyOf = (t: Tool) =>
+            [t.nomenclature, t.make, t.model, t.SrNo, t.calibrationCertificateNo]
+              .map((s) => String(s || "").toLowerCase().trim())
+              .join("|");
+          const allowedKeys = new Set(liveTools.map(toolKeyOf));
+          const filteredHeaderTools =
+            allowedKeys.size > 0 ? headerTools.filter((t) => allowedKeys.has(toolKeyOf(t))) : headerTools;
+          const mergedTools = mergeTools(filteredHeaderTools, liveTools);
           const detailsData = detailsRes?.data?.data || detailsRes?.data || {};
           const detailsFirstQaTest = Array.isArray(detailsData?.qaTests) ? detailsData.qaTests[0] : null;
           const qaTestDateStr = (() => {

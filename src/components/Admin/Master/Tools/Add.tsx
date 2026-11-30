@@ -95,7 +95,7 @@ const getApplicableMachines = (toolName: string) => {
                 "Dental Cone Beam CT",
             ];
         case 'pencil ION chamber':
-            return ["Dental Cone Beam CT"];
+            return ["Computed Tomography", "Dental Cone Beam CT"];
         case 'Head and Body phantom':
             return ["Computed Tomography", "Dental Cone Beam CT"];
         default:
@@ -138,7 +138,7 @@ const quickSelectOptions = [
             "Radiography (Mobile) with HT", "Dental Cone Beam CT"
         ]
     },
-    { id: 'pencilIon', label: 'pencil ION chamber', machines: ["Dental Cone Beam CT"] },
+    { id: 'pencilIon', label: 'pencil ION chamber', machines: ["Computed Tomography", "Dental Cone Beam CT"] },
     { id: 'headBodyPhantom', label: 'Head and Body phantom', machines: ["Computed Tomography", "Dental Cone Beam CT"] },
 ];
 

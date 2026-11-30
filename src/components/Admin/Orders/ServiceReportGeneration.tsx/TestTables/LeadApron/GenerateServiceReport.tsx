@@ -7,7 +7,7 @@ import toast from "react-hot-toast";
 import AuthorizedSignatorySelect from "../../AuthorizedSignatorySelect";
 import * as XLSX from "xlsx";
 import { saveReportHeaderForLeadApron, getReportHeaderForLeadApron, proxyFile } from "../../../../../../api";
-import { getDetails, getTools } from "../../../../../../api";
+import { getDetails, getTools, getAssignedToolsForEngineerByMachine } from "../../../../../../api";
 import { createLeadApronUploadableExcel, LeadApronExportData } from "./exportLeadApronToExcel";
 import { isExcelFileUrl, resolvePrefillSpreadsheetUrls } from "../../../../../../utils/spreadsheetFile";
 
@@ -87,6 +87,13 @@ const LeadApron: React.FC<{ serviceId: string; qaTestDate?: string | null; creat
         ulrNumber: "",
     });
 
+    const toolMatchesMachine = (tool: any, machineType: string): boolean => {
+        const machines = tool?.applicableMachines;
+        if (!Array.isArray(machines) || machines.length === 0) return false;
+        const mt = String(machineType || "").trim().toLowerCase();
+        return machines.some((m: any) => String(m).trim().toLowerCase() === mt);
+    };
+
     const [minIssueDate, setMinIssueDate] = useState(""); // QA test submitted date; issue date must be >= this
     // Only fetch initial service details and tools — NOT saved report
     useEffect(() => {
@@ -147,8 +154,23 @@ const LeadApron: React.FC<{ serviceId: string; qaTestDate?: string | null; creat
                     ulrNumber: firstTest?.reportULRNumber || ulrNumber || prev.ulrNumber || "N/A",
                 }));
 
+                const machineType = String(data.machineType || "Lead Apron/Thyroid Shield/Gonad Shield").trim();
+                const engineerId =
+                    data.engineerAssigned?._id ||
+                    data.engineerAssigned?.id ||
+                    (typeof data.engineerAssigned === "string" ? data.engineerAssigned : "");
+                const machineToolsRes = engineerId
+                    ? await getAssignedToolsForEngineerByMachine(String(engineerId), machineType).catch(() => null)
+                    : null;
+
+                const assignedTools = (
+                    machineToolsRes?.data?.toolsAssigned ||
+                    toolsRes?.data?.toolsAssigned ||
+                    []
+                ).filter((t: any) => toolMatchesMachine(t, machineType));
+
                 // Map tools
-                const mappedTools: Standard[] = toolsRes.data.toolsAssigned.map((t: any, i: number) => ({
+                const mappedTools: Standard[] = assignedTools.map((t: any, i: number) => ({
                     slNumber: String(i + 1),
                     nomenclature: t.nomenclature,
                     make: t.manufacturer || t.make,
@@ -157,7 +179,7 @@ const LeadApron: React.FC<{ serviceId: string; qaTestDate?: string | null; creat
                     range: t.range,
                     certificate: t.certificate || null,
                     calibrationCertificateNo: t.calibrationCertificateNo,
-                    calibrationValidTill: t.calibrationValidTill.split("T")[0],
+                    calibrationValidTill: (t.calibrationValidTill || "").split("T")[0],
                 }));
 
                 setTools(mappedTools || []);

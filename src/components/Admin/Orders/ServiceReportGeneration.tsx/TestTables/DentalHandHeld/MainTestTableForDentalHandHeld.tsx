@@ -158,7 +158,7 @@ const MainTestTableForDentalHandHeld: React.FC<MainTestTableProps> = ({ testData
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential (kVp)", kvpRows);
+      addRowsForTest("Accuracy of Operating Potential (kVp)", kvpRows, true);
     }
   } else if (testData.accuracyOfOperatingPotential?.measurements && Array.isArray(testData.accuracyOfOperatingPotential.measurements)) {
     const validRows = testData.accuracyOfOperatingPotential.measurements.filter((row: any) => row.appliedKvp || row.averageKvp);
@@ -176,7 +176,7 @@ const MainTestTableForDentalHandHeld: React.FC<MainTestTableProps> = ({ testData
         tolerance: `${toleranceType}${toleranceValue} kVp`,
         remarks: (row.remarks === "PASS" ? "Pass" : row.remarks === "FAIL" ? "Fail" : "-") as any,
       }));
-      addRowsForTest("Accuracy of Operating Potential (kVp)", kvpRows);
+      addRowsForTest("Accuracy of Operating Potential (kVp)", kvpRows, true);
     }
   }
 
@@ -227,7 +227,7 @@ const MainTestTableForDentalHandHeld: React.FC<MainTestTableProps> = ({ testData
           remarks: (isPass ? "Pass" : "Fail") as "Pass" | "Fail",
         };
       });
-      addRowsForTest("Accuracy of Operating Potential", tfMeasRows);
+      addRowsForTest("Accuracy of Operating Potential", tfMeasRows, true);
     }
   }
 
